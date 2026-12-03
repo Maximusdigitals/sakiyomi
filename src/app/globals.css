@@ -1,0 +1,336 @@
+@import "tailwindcss";
+
+/* Samurai Duel — feasibility prototype.
+   HUD: FEUDAL JAPAN / ukiyo-e woodblock look — ink, vermillion, gold,
+   paper texture, kanji accents. Pure CSS, no external fonts or images.
+   Player colours are PROVISIONAL (Hyperliquid mint on deep green);
+   opponent is Solana purple/green. See README.md. */
+:root {
+  --duel-mint: #97fce3;
+  --duel-deep: #03211c;
+  --duel-sol-purple: #9945ff;
+  --duel-sol-green: #14f195;
+  --duel-ink: #14100c;
+  --paper: #f3e9d2;
+  --paper-dark: #e6d6b4;
+  --vermillion: #c0391f;
+  --vermillion-deep: #96281b;
+  --gold: #c9a227;
+  --gold-soft: #d9b64a;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: var(--duel-ink);
+  overflow: hidden;
+}
+
+body {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Songti SC", Georgia,
+    "Times New Roman", serif;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Paper texture (CSS only: layered gradients, no downloads) --- */
+.paper-panel {
+  background:
+    radial-gradient(ellipse at 20% 10%, rgba(255, 255, 255, 0.5), transparent 55%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(120, 90, 40, 0.05) 0 1px,
+      transparent 1px 4px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(120, 90, 40, 0.04) 0 1px,
+      transparent 1px 5px
+    ),
+    linear-gradient(160deg, var(--paper), var(--paper-dark));
+  border: 2px solid var(--duel-ink);
+  box-shadow:
+    0 0 0 1px var(--gold),
+    0 4px 14px rgba(0, 0, 0, 0.55);
+}
+
+/* Kanji seal stamp — vermillion square with paper kanji */
+.seal {
+  background: var(--vermillion);
+  color: var(--paper);
+  border: 2px solid var(--vermillion-deep);
+  box-shadow: inset 0 0 0 2px rgba(243, 233, 210, 0.55);
+}
+
+/* Life bar: ink frame, gold inner line, vermillion fill */
+.lifebar-track {
+  background: #2a2118;
+  border: 2px solid var(--duel-ink);
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+.lifebar {
+  transition: width 0.35s ease-out;
+}
+.lifebar-player {
+  background: linear-gradient(180deg, var(--duel-mint), #3fae8c);
+}
+.lifebar-enemy {
+  background: linear-gradient(180deg, #e2574c, var(--vermillion));
+}
+
+/* Brush-stroke button: paper, thick ink border, vermillion press */
+.brush-btn {
+  background:
+    radial-gradient(ellipse at 25% 0%, rgba(255, 255, 255, 0.55), transparent 50%),
+    linear-gradient(165deg, var(--paper), var(--paper-dark));
+  border: 3px solid var(--duel-ink);
+  box-shadow:
+    0 0 0 1px var(--gold),
+    0 4px 0 var(--vermillion-deep),
+    0 6px 14px rgba(0, 0, 0, 0.5);
+  color: var(--duel-ink);
+}
+.brush-btn:active {
+  transform: translateY(3px);
+  box-shadow:
+    0 0 0 1px var(--gold),
+    0 1px 0 var(--vermillion-deep),
+    0 3px 8px rgba(0, 0, 0, 0.5);
+}
+.brush-btn:disabled {
+  opacity: 0.55;
+}
+.brush-btn.crit-on {
+  background:
+    radial-gradient(ellipse at 25% 0%, rgba(255, 255, 255, 0.4), transparent 50%),
+    linear-gradient(165deg, #2b1a4d, #170b2e);
+  color: var(--paper);
+  box-shadow:
+    0 0 0 2px var(--gold),
+    0 0 22px rgba(153, 69, 255, 0.6),
+    0 4px 0 var(--vermillion-deep);
+}
+
+/* Damage number: vermillion ink-brush numeral with gold halo */
+@keyframes dmg-pop {
+  0% {
+    transform: translate(-50%, 0) scale(0.5) rotate(-4deg);
+    opacity: 0;
+  }
+  15% {
+    transform: translate(-50%, -16px) scale(1.3) rotate(2deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -84px) scale(1) rotate(0deg);
+    opacity: 0;
+  }
+}
+.dmg-pop {
+  animation: dmg-pop 0.95s ease-out forwards;
+  color: var(--vermillion);
+  text-shadow:
+    0 0 0 var(--paper),
+    2px 2px 0 var(--paper),
+    -2px -2px 0 var(--paper),
+    0 0 26px rgba(201, 162, 39, 0.9),
+    0 4px 10px rgba(0, 0, 0, 0.7);
+}
+
+/* Slow fade-in for the title seal */
+@keyframes seal-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.seal-in {
+  animation: seal-in 0.6s ease-out both;
+}
+
+/* ============================================================
+   Sakiyomi full build — menu/UI worker additions (3 Dec 2026).
+   Spec §5.5 tokens: paper #F2EAD8, ink #1A1712, vermillion #C73E2C,
+   gold #C9A227. Extends the prototype classes above; nothing
+   above is changed. Legibility beats authenticity (§5.5 rule).
+   ============================================================ */
+:root {
+  --paper-spec: #f2ead8;
+  --ink-spec: #1a1712;
+  --vermillion-spec: #c73e2c;
+}
+
+/* Life bars — full build: yours gold on deep green, his Solana purple/green */
+.lifebar-you {
+  background: linear-gradient(180deg, #d9b64a, var(--gold));
+}
+.lifebar-you-track {
+  background: var(--duel-deep);
+  border: 2px solid var(--duel-ink);
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+.lifebar-ronin {
+  background: linear-gradient(90deg, var(--duel-sol-purple), var(--duel-sol-green));
+}
+.lifebar-ronin-track {
+  background: #241533;
+  border: 2px solid var(--duel-ink);
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+
+/* Shake — disabled chip / locked tablet tap feedback */
+@keyframes shake-x {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  50% { transform: translateX(4px); }
+  75% { transform: translateX(-3px); }
+}
+.shake {
+  animation: shake-x 0.3s ease;
+}
+
+/* Hanging-scroll banner drops in from above */
+@keyframes banner-drop {
+  from { opacity: 0; transform: translateY(-18px) rotate(-0.6deg); }
+  to { opacity: 1; transform: translateY(0) rotate(0deg); }
+}
+.banner-drop {
+  animation: banner-drop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+
+/* Countdown under 5s: vermillion + pulse, once a second */
+@keyframes pulse-amber {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.08); opacity: 0.85; }
+}
+.countdown-hot {
+  color: var(--vermillion-spec);
+  animation: pulse-amber 1s ease-in-out infinite;
+}
+
+/* Damage number — HIGH CONTRAST ONLY (prototype pale-on-salmon failed):
+   ink numeral on a paper disc with a gold ring. */
+.dmg-disc {
+  background:
+    radial-gradient(ellipse at 30% 20%, rgba(255, 255, 255, 0.6), transparent 55%),
+    linear-gradient(165deg, var(--paper-spec), #e4d7bc);
+  border: 3px solid var(--gold);
+  box-shadow:
+    0 0 0 2px var(--ink-spec),
+    0 6px 18px rgba(0, 0, 0, 0.55);
+  color: var(--ink-spec);
+}
+@keyframes dmg-disc-in {
+  0% { transform: translate(-50%, 0) scale(0.5); opacity: 0; }
+  18% { transform: translate(-50%, -4px) scale(1.12); opacity: 1; }
+  100% { transform: translate(-50%, -8px) scale(1); opacity: 1; }
+}
+.dmg-disc-anim {
+  animation: dmg-disc-in 0.9s ease-out both;
+}
+/* Side-docked damage disc (phase-3 polish, item 2): same pop, no
+   translateX(-50%) — the disc is positioned with right-3 / left-3, so a
+   -50% x-shift would push it off its dock. */
+@keyframes dmg-disc-side-in {
+  0% { transform: scale(0.5); opacity: 0; }
+  18% { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.dmg-disc-side-anim {
+  animation: dmg-disc-side-in 0.9s ease-out both;
+}
+
+/* Gold-coin stake chips (old-coin square-hole motif via inner box) */
+.coin {
+  background:
+    radial-gradient(ellipse at 30% 20%, rgba(255, 255, 255, 0.55), transparent 55%),
+    linear-gradient(165deg, #d9b64a, var(--gold) 55%, #9a7b1a);
+  border: 2px solid var(--duel-ink);
+  box-shadow: 0 2px 0 var(--duel-ink), 0 3px 8px rgba(0, 0, 0, 0.4);
+  color: var(--duel-ink);
+}
+.coin-on {
+  transform: translateY(-3px);
+  box-shadow:
+    0 0 0 2px var(--paper),
+    0 5px 0 var(--duel-ink),
+    0 8px 16px rgba(0, 0, 0, 0.5);
+}
+.coin-off {
+  background: linear-gradient(165deg, #b9b2a2, #8f887a);
+  color: #4a4438;
+  opacity: 0.65;
+  box-shadow: 0 2px 0 #4a4438;
+}
+
+/* Move tablets — paper, kanji accent, English does the explaining */
+.tablet {
+  background:
+    radial-gradient(ellipse at 25% 0%, rgba(255, 255, 255, 0.55), transparent 50%),
+    linear-gradient(165deg, var(--paper-spec), #e4d7bc);
+  border: 3px solid var(--duel-ink);
+  box-shadow: 0 0 0 1px var(--gold), 0 3px 0 var(--duel-ink);
+  color: var(--ink-spec);
+}
+.tablet-on {
+  border-color: var(--vermillion-spec);
+  box-shadow:
+    0 0 0 2px var(--gold),
+    0 3px 0 var(--vermillion-spec),
+    0 6px 14px rgba(0, 0, 0, 0.45);
+}
+.tablet-locked {
+  background: linear-gradient(165deg, #cfc6b2, #b3a888);
+  color: #4a4438;
+}
+
+/* Demo seal-stamp — vermillion stamp, always visible on economy screens */
+.seal-stamp {
+  background: var(--vermillion-spec);
+  color: var(--paper-spec);
+  border: 2px solid #96281b;
+  box-shadow: inset 0 0 0 2px rgba(242, 234, 216, 0.5);
+  transform: rotate(-1.5deg);
+}
+
+/* Loading screen fade-out */
+.loading-fade {
+  transition: opacity 0.25s ease;
+}
+
+/* Rotating tip line cross-fade */
+@keyframes tip-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.tip-in {
+  animation: tip-in 0.35s ease-out both;
+}
+
+/* Thin ink price line on paper */
+.price-line {
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(120, 90, 40, 0.05) 0 1px,
+      transparent 1px 4px
+    ),
+    linear-gradient(160deg, var(--paper-spec), #e9dcbe);
+  border: 2px solid var(--duel-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shake,
+  .banner-drop,
+  .countdown-hot,
+  .dmg-disc-anim,
+  .dmg-disc-side-anim,
+  .tip-in,
+  .seal-in {
+    animation: none;
+  }
+}
+
