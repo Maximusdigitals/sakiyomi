@@ -1,4 +1,4 @@
-:HL["/sakiyomi/_next/static/chunks/1w4x3fcpwdoc-.css","style"]
+:HL["/sakiyomi/_next/static/chunks/1wx6f5ry9s8gu.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"/_not-found","h":96,"c":"$Q2"}]]
-0:{"b":"DFsplGP8pBOFuCsTgMvst","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"IqeCG7nREyjTxT2VQkfvx","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
