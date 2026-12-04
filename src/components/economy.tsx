@@ -6,7 +6,7 @@
    RESOLVED RULE: you are charged ONLY for the points actually received —
    buying $5 at life 800 adds 200 points and spends $2, not $5.
    Cash-out must leave at least 10 life.
-   EVERY screen carries a visible "Demo — no real money moves" label.
+   EVERY screen carries a visible "Demo. No real money moves" label.
    No payment integration of any kind, anywhere. */
 
 import { useState } from "react";
@@ -53,7 +53,7 @@ export default function Economy({
     const newLife = Math.min(1000, life + calc.pointsAdded);
     const newWallet = Math.round((wallet - calc.usdSpent) * 100) / 100;
     setLastAction(
-      `Done — +${calc.pointsAdded} points. Life now ${newLife} · mock wallet ${money(newWallet)}.`,
+      `Done. +${calc.pointsAdded} points. Life now ${newLife} · mock wallet ${money(newWallet)}.`,
     );
   };
 
@@ -78,7 +78,7 @@ export default function Economy({
     const newLife = life - calc.pointsRemoved;
     const newWallet = Math.round((wallet + calc.usdGained) * 100) / 100;
     setLastAction(
-      `Done — cashed out ${calc.pointsRemoved} points for ${money(calc.usdGained)}. Life now ${newLife} · mock wallet ${money(newWallet)}.`,
+      `Done. Cashed out ${calc.pointsRemoved} points for ${money(calc.usdGained)}. Life now ${newLife} · mock wallet ${money(newWallet)}.`,
     );
   };
 
@@ -89,7 +89,7 @@ export default function Economy({
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-[#1A1712]/60 sm:items-center"
       role="dialog"
-      aria-label="Demo economy — no real money moves"
+      aria-label="Demo economy. No real money moves"
       onClick={onClose}
     >
       <div
@@ -114,10 +114,10 @@ export default function Economy({
         {/* Demo label — on EVERY buy/cash-out screen */}
         <div className="mt-3 flex flex-col items-start gap-1">
           <span className="seal-stamp rounded-[2px] px-2.5 py-1.5 text-[14px] font-black tracking-wide">
-            Demo — no real money moves
+            Demo. No real money moves
           </span>
           <p className="text-[12px] leading-snug text-[#5a4632]">
-            Concept preview. The wallet is pretend — no payment, no real money,
+            Concept preview. The wallet is pretend. No payment, no real money,
             nothing leaves your phone.
           </p>
         </div>
@@ -189,13 +189,13 @@ export default function Economy({
             <div className="mt-3 rounded-[2px] border-2 border-[#1A1712] bg-[#F2EAD8] px-3 py-2">
               {buyAtFullLife ? (
                 <p className="text-[14px] font-bold">
-                  Already at full life — you can&apos;t buy more points right now.
+                  Already at full life. You can&apos;t buy more points right now.
                 </p>
               ) : buyPreview.refused ? (
                 <p className="text-[14px] font-bold text-[#C73E2C]">{buyPreview.refused}</p>
               ) : buyPreview.capped ? (
                 <p className="text-[14px] leading-snug">
-                  Life full at 1,000 — you only pay for the {buyPreview.pointsAdded}{" "}
+                  Life full at 1,000. You only pay for the {buyPreview.pointsAdded}{" "}
                   points you receive: {money(buyPreview.usdSpent)}.
                 </p>
               ) : (
@@ -219,7 +219,7 @@ export default function Economy({
                   : `Buy ${buyUsd * POINTS_PER_USD} points for ${money(buyUsd)}`}
             </button>
             <p className="mt-1.5 text-center text-[12px] text-[#5a4632]">
-              Demo — no real money moves. This button spends pretend dollars only.
+              Demo. No real money moves. This button spends pretend dollars only.
             </p>
           </div>
         ) : (
@@ -292,7 +292,7 @@ export default function Economy({
                 : "Cash out"}
             </button>
             <p className="mt-1.5 text-center text-[12px] text-[#5a4632]">
-              Demo — no real money moves. This button pays pretend dollars only.
+              Demo. No real money moves. This button pays pretend dollars only.
             </p>
           </div>
         )}

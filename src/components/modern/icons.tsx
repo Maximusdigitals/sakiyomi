@@ -80,7 +80,7 @@ export function StrikeLowIcon(props: IconProps) {
   );
 }
 
-/** Timer / clock — the 30-second round. */
+/** Timer / clock — the 10-second round. */
 export function ClockIcon(props: IconProps) {
   return (
     <Svg {...props}>

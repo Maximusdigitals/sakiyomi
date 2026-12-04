@@ -47,19 +47,31 @@ import {
   type SavedState,
 } from "./storage";
 
-export const ROUND_MS = 30000;
-export const LOCK_AT_MS = 25000;
-const RESOLVE_MS = 1500;
-/** Phase-3, evidence-based (verify/phase3/result-ms-decision.md): 3000ms
-    was TOO SHORT on this VM — CDP-screencast frame diffs (4 lose rounds,
-    correct baselines) show exchanges still active 3.1–4.2s after the
-    banner appears, and iv-scene stills show a crit WIN mid-flight at
-    ~3.6s (arc + flash) while the next round's timer already ran. The
-    exchanges finish by ~4.8s worst observed; 6000ms covers that plus the
-    8fps worst case (~5.9s) with margin. Cost: on a fast phone the beat
-    has ~3.5s of idle tail after the animation ends — the banner stays up,
-    fighters idle; the round still auto-advances. Do not shorten by feel. */
-const RESULT_MS = 6000;
+import {
+  LOCK_AT_MS,
+  RESOLVE_MS,
+  RESULT_MS,
+  ROUND_MS,
+  phaseForElapsed,
+  pickAllowed,
+  stakeChangeAllowed,
+  type RoundClockPhase,
+} from "./round-clock";
+
+// Timing constants live in round-clock.ts (single source of truth, pure
+// and unit-tested); re-exported here so existing imports keep working.
+export { LOCK_AT_MS, RESOLVE_MS, RESULT_MS, ROUND_MS };
+// Phase-3, evidence-based (verify/phase3/result-ms-decision.md): 3000ms
+// was TOO SHORT on this VM — CDP-screencast frame diffs (4 lose rounds,
+// correct baselines) show exchanges still active 3.1–4.2s after the
+// banner appears, and iv-scene stills show a crit WIN mid-flight at
+// ~3.6s (arc + flash) while the next round's timer already ran. The
+// exchanges finish by ~4.8s worst observed; 6000ms covers that plus the
+// 8fps worst case (~5.9s) with margin. Cost: on a fast phone the beat
+// has ~3.5s of idle tail after the animation ends — the banner stays up,
+// fighters idle; the round still auto-advances. Do not shorten by feel.
+// PHASE 7: RESULT_MS stays 6000ms even though rounds are now 10s.
+// The beat is sized by the exchange animation, not the round length.
 
 export type DuelPhase = "idle" | "open" | "locked" | "resolving" | "result";
 
@@ -95,7 +107,7 @@ export interface DuelGame {
   /** True while the duel is paused (menu quit) — the round clock is frozen. */
   paused: boolean;
   phase: DuelPhase;
-  /** True while the round is locked (last 5s) — UI shakes locked taps. */
+  /** True while the round is locked (last 2s). UI shakes locked taps. */
   locked: boolean;
   timeLeftMs: number;
   round: number;
@@ -153,7 +165,7 @@ export interface DuelGame {
 }
 
 const FRESH_START_NOTE =
-  "Fresh start — 1,000 points back in your pocket. Go again!";
+  "Fresh start. 1,000 points back in your pocket. Go again!";
 
 export { FRESH_START_NOTE };
 
@@ -340,8 +352,23 @@ export function useDuelGame(): DuelGame {
       outcome: calc.outcome,
       stake,
       pointsChange: calc.damage - calc.lifeLost,
-      balanceAfter: calc.yourLife,
-      opponentLifeAfter: Math.max(0, calc.oppLife),
+      // Post-transition values, not raw round results: on a duel win
+      // the saved life is bonusLife (calc.yourLife + 100, capped) and
+      // the opponent is the fresh 500, so the entry must record those,
+      // not the raw round result (e.g. round 10 showed 650 / 0,
+      // actual 750 / 500). Same for a bankruptcy fresh start: the
+      // saved life is STARTING_LIFE (1,000) and the opponent is the
+      // fresh 500, not the 0 the round ended on. The fresh-start
+      // branch takes precedence, matching finishResolve below.
+      balanceAfter: bankruptcy.freshStart
+        ? STARTING_LIFE
+        : duelWon
+          ? bonusLife
+          : calc.yourLife,
+      opponentLifeAfter:
+        bankruptcy.freshStart || duelWon
+          ? OPPONENT_LIFE
+          : Math.max(0, calc.oppLife),
       duel: savedRef.current.duel,
       startPrice: start,
       finalPrice,
@@ -442,9 +469,13 @@ export function useDuelGame(): DuelGame {
       const now = Date.now();
       const el = now - roundStartRef.current;
       setElapsed(el);
-      if (phaseRef.current === "open" && el >= LOCK_AT_MS) {
+      // Phase is derived from elapsed time alone (round-clock.ts) — the
+      // 100ms tick only observes it, so a slow frame cannot stretch a
+      // round. Open until 8s, locked for the last 2s, resolve at 10s.
+      const clockPhase: RoundClockPhase = phaseForElapsed(el);
+      if (clockPhase === "locked" && phaseRef.current === "open") {
         setPhase("locked");
-      } else if (phaseRef.current === "locked" && el >= ROUND_MS) {
+      } else if (clockPhase === "resolve" && phaseRef.current === "locked") {
         void resolve();
       }
     }, 100);
@@ -464,17 +495,28 @@ export function useDuelGame(): DuelGame {
     // Re-pick allowed before the lock; locked taps ignored by the hook
     // (the UI shakes — it reads `locked`). No picks while paused.
     if (pausedRef.current) return;
-    if (phaseRef.current !== "open") return;
+    if (!pickAllowed(phaseRef.current)) return;
     setChoice(move);
     if (lockedStakeRef.current === null) {
-      setLockedStake(savedRef.current.stake);
+      // Clamp the locked stake to your life at pick time. A persisted
+      // stake can be bigger than your life (life 20, saved stake 50):
+      // the sheet refuses to *set* 50, but pick() used to lock the
+      // saved value unchecked, so a loss would have gone to -30. This
+      // is the single choke point where a pick locks a stake. The
+      // clamped value is also written back to saved.stake so the stake
+      // button reads it (20, not 50) and later rounds keep it.
+      const clampedStake = Math.min(savedRef.current.stake, savedRef.current.life);
+      setLockedStake(clampedStake);
+      if (clampedStake !== savedRef.current.stake) {
+        setSaved((prev) => ({ ...prev, stake: clampedStake }));
+      }
     }
   }, []);
 
   const setStake = useCallback((stake: number) => {
     // Stake changeable before the lock only, and never above your life.
     if (pausedRef.current) return;
-    if (phaseRef.current !== "open") return;
+    if (!stakeChangeAllowed(phaseRef.current)) return;
     if (!stakeAllowedPure(stake, savedRef.current.life)) return;
     setSaved((prev) => ({ ...prev, stake }));
   }, []);

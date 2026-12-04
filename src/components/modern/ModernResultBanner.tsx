@@ -43,9 +43,9 @@ import { CloseIcon } from "./icons";
 import { MOVE_NAMES } from "./MoveButtons";
 
 function winnerWords(winner: Winner): string {
-  if (winner === "long") return "up — above where it started";
-  if (winner === "short") return "down — below where it started";
-  return "flat — exactly where it started";
+  if (winner === "long") return "Up. Above where it started";
+  if (winner === "short") return "Down. Below where it started";
+  return "Flat. Exactly where it started";
 }
 
 export default function ModernResultBanner({ game }: { game: DuelGame }) {
@@ -62,13 +62,13 @@ export default function ModernResultBanner({ game }: { game: DuelGame }) {
       dmg = r.damage;
       dmgLabel = `Damage to him: ${r.damage}`;
     } else if (r.outcome === "loss") {
-      headline = `He got you — −${r.lifeLost} life`;
+      headline = `He got you. −${r.lifeLost} life`;
       dmg = r.lifeLost;
       dmgLabel = `Life lost: ${r.lifeLost}`;
     } else if (r.choice === "none") {
-      headline = "No move — no damage either way";
+      headline = "No move. No damage either way";
     } else {
-      headline = "Draw — price ended flat, no damage either way";
+      headline = "Draw. Price ended flat, no damage either way";
     }
   }
 
@@ -158,7 +158,7 @@ export default function ModernResultBanner({ game }: { game: DuelGame }) {
                 >
                   Started {formatPrice(r.startPrice)} → ended{" "}
                   {formatPrice(r.finalPrice)} ({r.pct >= 0 ? "+" : ""}
-                  {r.pct.toFixed(2)}%) — {winnerWords(r.winner)}
+                  {r.pct.toFixed(2)}%). {winnerWords(r.winner)}
                   {r.choice !== "none"
                     ? ` · you picked ${MOVE_NAMES[r.choice]}`
                     : ""}
@@ -250,7 +250,7 @@ export default function ModernResultBanner({ game }: { game: DuelGame }) {
                   color: color.ink,
                 }}
               >
-                Fresh start — 1,000 points back in your pocket. Go again!
+                Fresh start. 1,000 points back in your pocket. Go again!
               </p>
               <motion.button
                 type="button"

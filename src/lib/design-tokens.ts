@@ -37,7 +37,11 @@ export const color = {
   /** Warm paper ground — the app's one ground. */
   paper: "#F2EAD8",
   paperSoft: "#F7F1E3",
-  paperDeep: "#E9DCBE",
+  paperDeep: "#E2D1A8",
+  /** Deeper menu card surface (Phase 7): menu cards sit on the painted
+      valley, so they carry a warmer, darker paper than the pale default
+      and the menu reads as ink and mountains, not blank parchment. */
+  menuCard: "rgba(233, 220, 190, 0.92)",
   /** Ink — the one text colour. Secondary ink is ink at low alpha. */
   ink: "#1A1712",
   inkSecondary: "#5A4632",
@@ -238,6 +242,7 @@ export const lifeBar = {
 export const cssVars = {
   "--sk-paper": color.paper,
   "--sk-paper-soft": color.paperSoft,
+  "--sk-menu-card": color.menuCard,
   "--sk-ink": color.ink,
   "--sk-ink-secondary": color.inkSecondary,
   "--sk-vermillion": color.vermillion,

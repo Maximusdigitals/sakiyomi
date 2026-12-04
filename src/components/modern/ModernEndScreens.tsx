@@ -101,7 +101,7 @@ export function ModernFreshStart({ game }: { game: DuelGame }) {
           再
         </span>
         <p style={{ minWidth: 0, flex: 1, fontSize: 13, fontWeight: 700, lineHeight: 1.35 }}>
-          Fresh start — 1,000 points back in your pocket. Go again!
+          Fresh start. 1,000 points back in your pocket. Go again!
         </p>
         <ModernButton
           variant="icon"

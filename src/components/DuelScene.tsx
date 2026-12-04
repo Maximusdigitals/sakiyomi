@@ -29,15 +29,25 @@ import {
   exchangePose,
   variantBeats,
   beatAt,
+  planSkirmish,
+  skirmishPose,
+  skirmishStanceDelta,
+  clampStance,
+  addStance,
   idleTorsoScaleY,
   idleSwayX,
   idleKatanaRotZ,
   springStep,
   clamp01,
+  lerp,
   type CombatVariant,
   type ExchangeOutcome,
   type ExchangeBeats,
+  type SkirmishFighterPose,
+  type SkirmishPlan,
+  type SkirmishStance,
 } from "../lib/combat-variants";
+import { ROUND_MS, LOCK_AT_MS } from "../lib/duel";
 import { arcBrushPaths, arcHex } from "../lib/painted-poses";
 
 export type { ExchangeOutcome };
@@ -1004,6 +1014,87 @@ export default function DuelScene({
     let playedNonce: number | null = null; // last nonce STARTED (not finished)
     let lastVariantId: string | undefined;
     let shake = 0;
+
+    // --- Skirmish state (Phase 7) ---
+    // The continuous fight through the round. The plan is laid out from
+    // the live ROUND_MS / LOCK_AT_MS when a round opens (phase ->
+    // "open"); the clock advances on dtRaw (same capped-real-gap
+    // approach as the exchange clock) so a slow device lags the duel
+    // clock instead of desyncing from it. Stances persist across beats
+    // (see combat-variants.ts); the blend eases in at round start and
+    // out through "resolving" so the exchange always starts from idle.
+    let skirmishPlan: SkirmishPlan | null = null;
+    let skirmishClockMs = 0;
+    let skirmishBeatIdx = 0;
+    let skirmishBeatStartMs = 0;
+    let stanceP: SkirmishStance = { x: 0, z: 0 };
+    let stanceE: SkirmishStance = { x: 0, z: 0 };
+    let fromP: SkirmishStance = { x: 0, z: 0 };
+    let toP: SkirmishStance = { x: 0, z: 0 };
+    let fromE: SkirmishStance = { x: 0, z: 0 };
+    let toE: SkirmishStance = { x: 0, z: 0 };
+    let skirmishBlend = 0;
+    let skirmishEsc = 0;
+    let clashFiredBeat = -1;
+    let prevPhase: DuelPhase | "" = "";
+    let clashCount = 0;
+    const setBeatEndpoints = (idx: number) => {
+      if (!skirmishPlan) return;
+      const d = skirmishStanceDelta(skirmishPlan.beats[idx]);
+      fromP = { ...stanceP };
+      fromE = { ...stanceE };
+      toP = clampStance(addStance(stanceP, d.player));
+      toE = clampStance(addStance(stanceE, d.enemy));
+    };
+    /** Jump the skirmish clock to `ms` (used when the locked phase
+        starts: the phase prop IS the round clock, so a slow device whose
+        clock lagged behind the duel snaps to LOCK_AT_MS instead of
+        losing the escalation beats. On a 60fps phone the clock is
+        already there and this is a no-op. Stances are recomputed from
+        the plan so the fighters never teleport. */
+    const seekSkirmish = (ms: number) => {
+      if (!skirmishPlan) return;
+      let acc = 0;
+      let sP: SkirmishStance = { x: 0, z: 0 };
+      let sE: SkirmishStance = { x: 0, z: 0 };
+      let idx = 0;
+      for (let i = 0; i < skirmishPlan.beats.length; i++) {
+        const b = skirmishPlan.beats[i];
+        if (ms >= acc + b.durationMs) {
+          const d = skirmishStanceDelta(b);
+          sP = clampStance(addStance(sP, d.player));
+          sE = clampStance(addStance(sE, d.enemy));
+          acc += b.durationMs;
+          idx = i + 1;
+        } else break;
+      }
+      if (idx >= skirmishPlan.beats.length) idx = skirmishPlan.beats.length - 1;
+      stanceP = sP;
+      stanceE = sE;
+      skirmishBeatIdx = idx;
+      skirmishBeatStartMs = acc;
+      setBeatEndpoints(idx);
+      const seen = dbg.skirmishBeatsSeen as string[];
+      seen.length = 0;
+      for (let i = 0; i <= idx; i++) seen.push(skirmishPlan.beats[i].type);
+    };
+    const planSkirmishRound = () => {
+      skirmishPlan = planSkirmish(ROUND_MS, LOCK_AT_MS);
+      skirmishClockMs = 0;
+      skirmishBeatIdx = 0;
+      skirmishBeatStartMs = 0;
+      stanceP = { x: 0, z: 0 };
+      stanceE = { x: 0, z: 0 };
+      clashFiredBeat = -1;
+      dbg.skirmishPlan = skirmishPlan.beats.map((b) => ({
+        type: b.type,
+        durationMs: b.durationMs,
+        actor: b.actor,
+      }));
+      (dbg.skirmishBeatsSeen as string[]).length = 0;
+      (dbg.skirmishBeatsSeen as string[]).push(skirmishPlan.beats[0].type);
+      setBeatEndpoints(0);
+    };
     // Manual clock (THREE.Clock is deprecated in three 0.187).
     let lastNow = performance.now();
     let elapsed = 0;
@@ -1052,6 +1143,23 @@ export default function DuelScene({
       petalY1: 0,
       exchangeActive: false,
       reduced: false,
+      // Phase 7 skirmish probe (verify_motion_live): the verifier samples
+      // these through a round instead of polling evaluates mid-fight.
+      skirmishBeat: "none",
+      skirmishBeatIndex: -1,
+      skirmishBeatT: 0,
+      skirmishTms: 0,
+      skirmishBlend: 0,
+      skirmishEsc: 0,
+      skirmishPlan: [] as { type: string; durationMs: number; actor: string }[],
+      skirmishBeatsSeen: [] as string[],
+      playerZ: 0,
+      enemyZ: 0,
+      playerX: 0,
+      enemyX: 0,
+      clashCount: 0,
+      clashFlash: 0,
+      phase: "open",
       // Frame-accurate trace of the live exchange (one entry per rAF
       // frame while an exchange is active, capped at 800): the verifier
       // reads this AFTER the exchange instead of polling evaluates
@@ -1060,6 +1168,26 @@ export default function DuelScene({
       trace: [] as { t: number; beat: string; tMs: number; lunge: number; arc: number; cam: number }[],
       exchangeWallMs: 0,
       lastVariantId: "",
+      // Phase 7 skirmish trace (same idea, one entry per rAF frame while
+      // the skirmish is blended in, capped at 1500 — a 10s round at
+      // 60fps is 600 frames, at SwiftShader ~5fps it is ~50): the
+      // verifier reads this AFTER the round for beat counts, position
+      // ranges, petal fall and blend/escalation curves.
+      skirmishTrace: [] as {
+        t: number;
+        beat: string;
+        beatT: number;
+        tMs: number;
+        playerZ: number;
+        enemyZ: number;
+        playerX: number;
+        enemyX: number;
+        katanaRotZ: number;
+        blend: number;
+        esc: number;
+        flash: number;
+        petalY0: number;
+      }[],
       project: (x, y, z) => {
         const w = mount.clientWidth;
         const h = mount.clientHeight;
@@ -1208,6 +1336,69 @@ export default function DuelScene({
         f.group.rotation.y = f.baseRotY;
         f.shadow.position.x = f.group.position.x;
         f.shadow.position.z = f.group.position.z;
+      }
+
+      // ---------- SKIRMISH CLOCK (PHASE 7) ----------
+      // A new round (phase -> "open") lays out a fresh beat plan from the
+      // live ROUND_MS / LOCK_AT_MS; a remount mid-round plans from 0
+      // (beats restart — visual only, the duel clock is untouched). The
+      // clock advances on the real frame gap (capped 0.5s, like the
+      // exchange clock) so it never runs ahead of the duel clock; the
+      // blend eases in over ~0.4s at round start and out over ~0.5s
+      // through "resolving", so the exchange always starts from idle.
+      // Reduced motion: the blend damps to 0 and the clock freezes — the
+      // fighters fall back to the (already damped) idle, no sparks.
+      const ph = props.phase;
+      const prev = prevPhase;
+      if ((ph === "open" || ph === "locked") && !skirmishPlan) {
+        planSkirmishRound();
+        // Remounted mid-locked-round: the round is already at the lock,
+        // so start the plan there instead of replaying the open beats.
+        if (ph === "locked") {
+          skirmishClockMs = LOCK_AT_MS;
+          seekSkirmish(LOCK_AT_MS);
+        }
+      } else if (ph === "open" && prev !== "open" && prev !== "") {
+        planSkirmishRound();
+      } else if (ph === "locked" && prev === "open" && skirmishPlan) {
+        // Lock snap: the phase prop is the round clock. A slow device
+        // whose skirmish clock lagged snaps to LOCK_AT_MS so the
+        // escalation beats play in the locked window, not after it.
+        if (skirmishClockMs < LOCK_AT_MS) {
+          skirmishClockMs = LOCK_AT_MS;
+          seekSkirmish(LOCK_AT_MS);
+        }
+      }
+      prevPhase = ph;
+      const skirmishActive =
+        (ph === "open" || ph === "locked") && !current && !!skirmishPlan;
+      // Blend / escalation ease over WALL time (dtRaw, capped) — the
+      // ambient dt clamped at 0.05s made the blend-in take ~3s and the
+      // escalation ~2s to converge on a 3fps device, while on a 60fps
+      // phone both ramps are identical. A blend step after a hitch
+      // cannot teleport a fighter (blend is 0..1, monotonic).
+      if (reducedRef.current) {
+        skirmishBlend = Math.max(0, skirmishBlend - Math.min(dtRaw, 0.5) * 3);
+      } else if (skirmishActive) {
+        skirmishEsc += ((ph === "locked" ? 1 : 0) - skirmishEsc) * Math.min(1, dtRaw * 4);
+        skirmishClockMs += Math.min(dtRaw, 0.5) * 1000;
+        const plan = skirmishPlan!;
+        while (
+          skirmishBeatIdx < plan.beats.length - 1 &&
+          skirmishClockMs >= skirmishBeatStartMs + plan.beats[skirmishBeatIdx].durationMs
+        ) {
+          skirmishBeatStartMs += plan.beats[skirmishBeatIdx].durationMs;
+          skirmishBeatIdx++;
+          stanceP = toP;
+          stanceE = toE;
+          setBeatEndpoints(skirmishBeatIdx);
+          (dbg.skirmishBeatsSeen as string[]).push(plan.beats[skirmishBeatIdx].type);
+        }
+        skirmishBlend = Math.min(1, skirmishBlend + Math.min(dtRaw, 0.5) * 2.5);
+      } else if (ph === "resolving") {
+        skirmishBlend = Math.max(0, skirmishBlend - Math.min(dtRaw, 0.5) * 2);
+      } else {
+        skirmishBlend = 0;
       }
 
       // --- petals drift + mist drifts (frozen only under IN-APP reduced) ---
@@ -1465,6 +1656,118 @@ export default function DuelScene({
         }
       }
 
+      // ---------- SKIRMISH POSE (PHASE 7) ----------
+      // Applied ONLY while no exchange is active: the skirmish is an
+      // offset on top of the idle fighter (breathing/sway keep running
+      // underneath), blended in at round start and out through
+      // "resolving". The exchange block above owns the fighters fully
+      // once `current` is set — the two never fight over a transform.
+      let liveSkirmishBeat = "none";
+      let liveSkirmishBeatT = 0;
+      let liveSkirmishFlash = 0;
+      if (skirmishPlan && skirmishBlend > 0 && !current) {
+        const beat = skirmishPlan.beats[skirmishBeatIdx];
+        const beatT = clamp01(
+          (skirmishClockMs - skirmishBeatStartMs) / beat.durationMs,
+        );
+        liveSkirmishBeat = beat.type;
+        liveSkirmishBeatT = beatT;
+        const pose = skirmishPose(
+          beat,
+          beatT,
+          skirmishEsc,
+          fromP,
+          toP,
+          fromE,
+          toE,
+        );
+        liveSkirmishFlash = pose.clashFlash;
+        const applyFighter = (f: Fighter, sp: SkirmishFighterPose) => {
+          f.group.position.x += sp.x * skirmishBlend;
+          f.group.position.z += f.dirZ * sp.z * skirmishBlend;
+          f.group.position.y -= sp.crouch * 0.5 * skirmishBlend;
+          f.group.rotation.y = f.baseRotY + sp.rotY * skirmishBlend;
+          f.torso.rotation.y = sp.torsoTwist * skirmishBlend;
+          // Blend from the idle katana pose idleFighter just wrote.
+          f.katanaPivot.rotation.x = lerp(
+            f.katanaPivot.rotation.x,
+            sp.katanaRotX,
+            skirmishBlend,
+          );
+          f.katanaPivot.rotation.z = lerp(
+            f.katanaPivot.rotation.z,
+            sp.katanaRotZ,
+            skirmishBlend,
+          );
+          f.shadow.position.x = f.group.position.x;
+          f.shadow.position.z = f.group.position.z;
+        };
+        applyFighter(player, pose.player);
+        applyFighter(enemy, pose.enemy);
+        // Clash sparks: once per clash beat, at the bind (beatT ~0.5).
+        // Reduced motion: no sparks — the blend is already 0, but the
+        // guard is explicit so a mid-toggle cannot fire one.
+        if (
+          beat.type === "clash" &&
+          !reducedRef.current &&
+          clashFiredBeat !== skirmishBeatIdx &&
+          beatT >= 0.5
+        ) {
+          clashFiredBeat = skirmishBeatIdx;
+          clashCount++;
+          const midX = (player.group.position.x + enemy.group.position.x) / 2;
+          const midZ = (player.group.position.z + enemy.group.position.z) / 2;
+          impactPoint.set(midX, 1.45, midZ);
+          burstParticles(impactPoint, 0xffd76a);
+          (ring.material as THREE.MeshBasicMaterial).color.setHex(0xc9a227);
+          ring.position.copy(impactPoint);
+          ring.visible = true;
+          ringLife = 0.4;
+          shake = Math.max(shake, 0.03);
+        }
+        if (pose.camPush > 0) {
+          camTarget = new THREE.Vector3().lerpVectors(
+            CAM_BASE,
+            CAM_PUSH,
+            pose.camPush * 0.4,
+          );
+        }
+        if (pose.shake > 0) shake = Math.max(shake, pose.shake);
+
+        // Frame-accurate skirmish trace (see the dbg note above).
+        const sTrace = dbg.skirmishTrace as {
+          t: number;
+          beat: string;
+          beatT: number;
+          tMs: number;
+          playerZ: number;
+          enemyZ: number;
+          playerX: number;
+          enemyX: number;
+          katanaRotZ: number;
+          blend: number;
+          esc: number;
+          flash: number;
+          petalY0: number;
+        }[];
+        sTrace.push({
+          t,
+          beat: liveSkirmishBeat,
+          beatT,
+          tMs: skirmishClockMs,
+          playerZ: player.group.position.z,
+          enemyZ: enemy.group.position.z,
+          playerX: player.group.position.x,
+          enemyX: enemy.group.position.x,
+          katanaRotZ: player.katanaPivot.rotation.z,
+          blend: skirmishBlend,
+          esc: skirmishEsc,
+          flash: liveSkirmishFlash,
+          petalY0: petals[0] ? petals[0].mesh.position.y : 0,
+        });
+        if (sTrace.length > 1500) sTrace.shift();
+      }
+
       // ---------- RIBBON geometry ----------
       // PHASE 6 FIX: the inner edge sits 30% of the way from tip toward
       // grip (was the full grip) — the strip is a narrow trail hugging
@@ -1561,6 +1864,19 @@ export default function DuelScene({
       dbg.petalY1 = petals[1] ? petals[1].mesh.position.y : 0;
       dbg.exchangeActive = current !== null;
       dbg.reduced = reducedRef.current;
+      dbg.skirmishBeat = liveSkirmishBeat;
+      dbg.skirmishBeatIndex = skirmishPlan ? skirmishBeatIdx : -1;
+      dbg.skirmishBeatT = liveSkirmishBeatT;
+      dbg.skirmishTms = skirmishClockMs;
+      dbg.skirmishBlend = skirmishBlend;
+      dbg.skirmishEsc = skirmishEsc;
+      dbg.playerZ = player.group.position.z;
+      dbg.enemyZ = enemy.group.position.z;
+      dbg.playerX = player.group.position.x;
+      dbg.enemyX = enemy.group.position.x;
+      dbg.clashCount = clashCount;
+      dbg.clashFlash = liveSkirmishFlash;
+      dbg.phase = props.phase;
       if (mount.dataset.beat !== liveBeat) mount.dataset.beat = liveBeat;
       if (mount.dataset.variant !== liveVariantId) mount.dataset.variant = liveVariantId;
     };

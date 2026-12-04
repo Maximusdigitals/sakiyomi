@@ -693,10 +693,16 @@
 .painted-menu-scrim {
   position: absolute;
   inset: 0;
-  /* Fix 2026-12-03: the old 0.86->0.93 scrim hid the painted valley
-     entirely (flat parchment menu). 0.55->0.70 lets the valley read
-     while the paper-surfaced cards keep the text legible. */
-  background: linear-gradient(rgba(242, 234, 216, 0.55), rgba(242, 234, 216, 0.70));
+  /* Phase 7 (4 Dec 2026): the old flat 0.55 -> 0.70 paper wash hid the
+     painted valley and read as blank parchment. Now the wash is light
+     in the middle so the mountains and ink read through, and deeper at
+     the bottom where the cards stack, so text stays legible. */
+  background: linear-gradient(
+    rgba(242, 234, 216, 0.30),
+    rgba(242, 234, 216, 0.10) 42%,
+    rgba(242, 234, 216, 0.38) 74%,
+    rgba(242, 234, 216, 0.52)
+  );
 }
 .painted-menu-content { position: relative; z-index: 10; }
 .painted-menu-content > div { background: transparent !important; }

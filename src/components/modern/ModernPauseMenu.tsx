@@ -27,7 +27,7 @@ export default function ModernPauseMenu({ game, onResume, onBackToMenu }: Modern
   return (
     <ModernSheet
       title="Paused"
-      subtitle={`Duel ${game.duel} · Round ${game.round} — pick up where you left off.`}
+      subtitle={`Duel ${game.duel} · Round ${game.round}. Pick up where you left off.`}
       onClose={onResume}
       ariaLabel="Paused duel menu"
     >
@@ -63,7 +63,7 @@ export default function ModernPauseMenu({ game, onResume, onBackToMenu }: Modern
           }}
         >
           The clock is stopped. The price feed keeps ticking, so SOL may
-          have moved while you were away — your round picks up where it
+          have moved while you were away. Your round picks up where it
           left off.
         </p>
       </div>

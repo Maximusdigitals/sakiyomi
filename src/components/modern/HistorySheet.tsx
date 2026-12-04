@@ -163,7 +163,7 @@ export default function HistorySheet({
                 color: color.ink,
               }}
             >
-              No rounds yet — fight your first duel and they will show up
+              No rounds yet. Fight your first duel and they will show up
               here.
             </p>
           ) : (

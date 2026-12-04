@@ -108,7 +108,7 @@ export interface PriceFeedState {
 /** Poll cadence for /api/price. May change on the Jupiter measurer's recommendation. */
 export const POLL_MS = 2000;
 /** A live feed with no fresh tick for longer than this is stalled. */
-export const STALL_MS = 10000;
+export const STALL_MS = 6000;
 const MAX_TICKS = 240;
 
 /** Direct (browser-side) price endpoints — used only when /api/price is absent. */

@@ -1,19 +1,25 @@
 "use client";
 
 /* Sakiyomi Perps — duel HUD (spec §5.5 ukiyo-e).
-   Top: back button, duel + round counters, two brush-stroke life bars,
-   big countdown + draining ink stroke.
+   Top: back button, duel + round counters, one slim life line, big
+   countdown + draining ink stroke.
    Bottom (DuelControls): live price line drawn ONLY from the round's real
    ticks (§4.2d — never an invented curve), the two move tablets with
-   the round-start price as the line to beat, gold-coin stake chips,
-   price attribution.
+   the round-start price as the line to beat, a small stake button that
+   opens the stake sheet, price attribution.
+   Phase 7 slim: the two life bars are one thin line (TugOfWarBar),
+   the header is compact, the tablets are 56px, the stake coin row is
+   a small button + sheet (shared with the modern controls).
    All tap targets >= 44px. No second rAF loop — everything here is
    state-driven text/style only. */
 
 import { useRef, useState } from "react";
 import type { DuelGame } from "../lib/duel";
-import { STAKES, type Move } from "../lib/points";
+import { type Move } from "../lib/points";
 import { formatPrice, providerOf, type PriceSource } from "../lib/price";
+import TugOfWarBar from "./modern/TugOfWarBar";
+import { StakeButton, StakePickerForGame } from "./modern/StakeChips";
+import { LOCK_MS, ROUND_MS } from "../lib/round-clock";
 
 export const MOVE_NAMES: Record<Move, string> = {
   long: "Long",
@@ -53,12 +59,12 @@ export function freshnessLabel(ageMs: number | null): string {
 export function PriceTicker({ game }: { game: DuelGame }) {
   const { price } = game;
   if (price.value === null) {
-    return <span className="num">SOL — · waiting for the first price…</span>;
+    return <span className="num">SOL · waiting for the first price…</span>;
   }
   if (price.demo) {
     return (
       <span className="num">
-        SOL {formatPrice(price.value)} · Demo data — sample prices, not live
+        SOL {formatPrice(price.value)} · Demo data. Sample prices, not live
       </span>
     );
   }
@@ -67,7 +73,7 @@ export function PriceTicker({ game }: { game: DuelGame }) {
     return (
       <span className="num text-[#C73E2C]">
         SOL {formatPrice(price.value)} · {sourceLabel(price.source)} · Price feed
-        stalled — last tick {s}s ago
+        stalled. Last tick {s}s ago
       </span>
     );
   }
@@ -117,7 +123,7 @@ export function PriceLine({ game }: { game: DuelGame }) {
           <span className="num whitespace-nowrap">Now {formatPrice(last.price)}</span>
         </span>
         {stalled ? (
-          <span className="min-w-0 truncate text-[#C73E2C]">Stalled — flat line</span>
+          <span className="min-w-0 truncate text-[#C73E2C]">Stalled. Flat line</span>
         ) : span === 0 ? (
           <span className="shrink-0 text-[#5a4632]">Flat so far</span>
         ) : null}
@@ -156,10 +162,8 @@ export default function Hud({
   onOpenHistory: () => void;
 }) {
   const seconds = Math.ceil(game.timeLeftMs / 1000);
-  const hot = game.phase === "open" || game.phase === "locked" ? game.timeLeftMs <= 5000 : false;
-  const drain = Math.max(0, Math.min(1, game.timeLeftMs / 30000));
-  const playerPct = Math.max(0, Math.min(100, Math.round((game.playerLife / 1000) * 100)));
-  const enemyPct = Math.max(0, Math.min(100, Math.round((game.enemyLife / 500) * 100)));
+  const hot = game.phase === "open" || game.phase === "locked" ? game.timeLeftMs <= LOCK_MS : false;
+  const drain = Math.max(0, Math.min(1, game.timeLeftMs / ROUND_MS));
 
   return (
     <header className="relative z-20 shrink-0 bg-[#F2EAD8] px-3 pb-2 pt-3 text-[#1A1712]">
@@ -173,13 +177,10 @@ export default function Hud({
           ‹ Menu
         </button>
         <div className="min-w-0 flex-1 text-center">
-          <div className="text-[15px] leading-none text-[#C73E2C]" aria-hidden="true">
-            ⛩
-          </div>
-          <p className="num mt-0.5 whitespace-nowrap text-[14px] font-black tracking-wide">
+          <p className="num whitespace-nowrap text-[13px] font-black tracking-wide">
             Duel {game.duel} · Round {game.round}
           </p>
-          <p className="num whitespace-nowrap text-[11px] text-[#5a4632]">
+          <p className="num whitespace-nowrap text-[10px] text-[#5a4632]">
             Streak {game.streak} · Best {game.bestStreak} · Duels won {game.duelsWon}
           </p>
         </div>
@@ -193,51 +194,30 @@ export default function Hud({
         </button>
       </div>
 
-      {/* Life bars */}
-      <div className="mt-2 grid grid-cols-2 gap-2">
-        <div>
-          <div className="flex items-baseline justify-between">
-            <span className="text-[12px] font-black tracking-wider">
-              YOU <span className="text-[#0f7a5c]">· 侍</span>
-            </span>
-            <span className="num text-[12px] font-bold">
-              {game.playerLife} / 1000
-            </span>
-          </div>
-          <div className="lifebar-you-track mt-1 h-3.5 w-full overflow-hidden rounded-[2px]">
-            <div className="lifebar h-full" style={{ width: `${playerPct}%` }} />
-          </div>
-        </div>
-        <div>
-          <div className="flex items-baseline justify-between">
-            <span className="text-[12px] font-black tracking-wider">
-              RONIN <span className="text-[#C73E2C]">· 浪人</span>
-            </span>
-            <span className="num text-[12px] font-bold">
-              {game.enemyLife} / 500
-            </span>
-          </div>
-          <div className="lifebar-ronin-track mt-1 h-3.5 w-full overflow-hidden rounded-[2px]">
-            <div className="lifebar h-full" style={{ width: `${enemyPct}%` }} />
-          </div>
-        </div>
+      {/* Life line — one slim line, same fractions as the modern HUD. */}
+      <div className="mt-2">
+        <TugOfWarBar
+          playerLife={game.playerLife}
+          enemyLife={game.enemyLife}
+          tone="light"
+        />
       </div>
 
       {/* Countdown + draining ink stroke.
-          The countdown cell is fixed h-[34px] (microfix 3 Dec 2026):
-          the ":28" numeral is 34px but the result "—" / "Settling…" spans
+          The countdown cell is fixed h-[26px] (microfix 3 Dec 2026):
+          the ":28" numeral is 24px but the result "·" / "Settling…" spans
           are 15px, so the header shrank 6px at result and the flex-1
           arena grew to fill it — same jump as the seal, different cause.
           Fixed height keeps the arena constant in every phase. */}
       <div className="mt-2 flex items-center gap-3">
-        <div className="flex h-[34px] w-[64px] shrink-0 items-center justify-center text-center">
+        <div className="flex h-[26px] w-[52px] shrink-0 items-center justify-center text-center">
           {game.phase === "resolving" ? (
             <span className="text-[15px] font-black">Settling…</span>
           ) : game.phase === "result" ? (
-            <span className="text-[15px] font-black">—</span>
+            <span className="text-[15px] font-black">·</span>
           ) : (
             <span
-              className={`num text-[34px] font-black leading-none ${hot ? "countdown-hot" : ""}`}
+              className={`num text-[24px] font-black leading-none ${hot ? "countdown-hot" : ""}`}
               aria-label={`${seconds} seconds left`}
             >
               :{String(seconds).padStart(2, "0")}
@@ -251,18 +231,18 @@ export default function Hud({
               style={{ transform: `scaleX(${game.phase === "open" || game.phase === "locked" ? drain : 0})` }}
             />
           </div>
-          <p className="mt-1 truncate text-[13px] font-bold">
+          <p className="mt-1 truncate text-[12px] font-bold">
             {game.phase === "locked"
               ? game.choice === "none"
-                ? "Locked in — no move this round. Watch it play out."
-                : `Locked in! — ${MOVE_NAMES[game.choice as Move]}`
+                ? "Locked in. No move this round. Watch it play out."
+                : `Locked in! ${MOVE_NAMES[game.choice as Move]}`
               : game.phase === "open"
                 ? game.choice === "none"
-                  ? "Pick a move — the clock is running."
-                  : `${MOVE_NAMES[game.choice as Move]} — tap another move to change it.`
+                  ? "Pick a move. The clock is running."
+                  : `${MOVE_NAMES[game.choice as Move]}. Tap another move to change it.`
                 : game.phase === "resolving"
                   ? "The price settles…"
-                  : "Round over — next round starts on its own."}
+                  : "Round over. Next round starts on its own."}
           </p>
         </div>
       </div>
@@ -277,7 +257,7 @@ export default function Hud({
 export function DuelControls({ game }: { game: DuelGame }) {
   const [hint, setHint] = useState<string | null>(null);
   const [shakeMoves, setShakeMoves] = useState(0);
-  const [shakeChips, setShakeChips] = useState(0);
+  const [stakeOpen, setStakeOpen] = useState(false);
   const hintTimer = useRef<number | null>(null);
 
   const showHint = (text: string) => {
@@ -302,29 +282,15 @@ export function DuelControls({ game }: { game: DuelGame }) {
   const tapMove = (move: Move) => {
     if (game.phase !== "open") {
       setShakeMoves((n) => n + 1);
-      showHint("Locked in — wait for the next round to pick again.");
+      showHint("Locked in. Wait for the next round to pick again.");
       return;
     }
     game.actions.pick(move);
   };
 
-  const tapStake = (stake: number) => {
-    if (game.phase !== "open") {
-      setShakeChips((n) => n + 1);
-      showHint("Locked in — stakes can't change now.");
-      return;
-    }
-    if (!game.stakeAllowed(stake)) {
-      setShakeChips((n) => n + 1);
-      showHint("Not enough life — that stake is bigger than your life.");
-      return;
-    }
-    game.actions.setStake(stake);
-  };
-
-  const moves: { move: Move; label: string; sub: string; sub2?: string; hint: string }[] = [
-    { move: "long", label: "Long", sub: longLabel, hint: "SOL goes up" },
-    { move: "short", label: "Short", sub: shortLabel, hint: "SOL goes down" },
+  const moves: { move: Move; label: string; sub: string; sub2?: string }[] = [
+    { move: "long", label: "Long", sub: longLabel },
+    { move: "short", label: "Short", sub: shortLabel },
   ];
 
   return (
@@ -334,8 +300,8 @@ export function DuelControls({ game }: { game: DuelGame }) {
         <PriceTicker game={game} />
       </p>
 
-      {/* Move tablets */}
-      <div key={`moves-${shakeMoves}`} className={`mt-2 grid grid-cols-2 gap-2 ${shakeMoves > 0 ? "shake" : ""}`}>
+      {/* Move tablets + small stake button beside them. */}
+      <div key={`moves-${shakeMoves}`} className={`mt-2 grid grid-cols-[1fr_1fr_auto] gap-2 ${shakeMoves > 0 ? "shake" : ""}`}>
         {moves.map((m) => {
           const selected = game.choice === m.move;
           return (
@@ -344,17 +310,15 @@ export function DuelControls({ game }: { game: DuelGame }) {
               type="button"
               onClick={() => tapMove(m.move)}
               aria-pressed={selected}
-              className={`tablet flex min-h-[64px] flex-col items-center justify-center rounded-[2px] px-1 py-1.5 ${
+              className={`tablet flex min-h-[56px] flex-col items-center justify-center rounded-[2px] px-1 py-1 ${
                 selected ? "tablet-on" : ""
               } ${locked ? "tablet-locked" : ""}`}
             >
-              <span className="text-[20px] font-black leading-none">
-                {MOVE_KANJI[m.move]}
+              <span className="text-[15px] font-black leading-none">
+                {MOVE_KANJI[m.move]} {m.label}
                 {locked && selected ? " · 封" : ""}
               </span>
-              <span className="mt-1 text-[13px] font-black leading-none">{m.label}</span>
-              <span className="mt-0.5 text-[11px] leading-tight">{m.hint}</span>
-              {/* Both tablets carry one sub line (the line to beat); the
+              {/* The tablet carries one sub line (the line to beat); the
                   grid row stretches both to the same height, so the
                   footer is a fixed height in every state — the snapshot
                   landing mid-round never moves the arena. */}
@@ -382,34 +346,15 @@ export function DuelControls({ game }: { game: DuelGame }) {
             </button>
           );
         })}
+        <StakeButton stake={game.stake} onOpen={() => setStakeOpen(true)} />
       </div>
 
-      {/* Stake coins */}
-      <div key={`chips-${shakeChips}`} className={`mt-2 flex items-center justify-center gap-3 ${shakeChips > 0 ? "shake" : ""}`}>
-        <span className="text-[12px] font-black tracking-wider text-[#5a4632]">STAKE</span>
-        {STAKES.map((s) => {
-          const allowed = game.stakeAllowed(s);
-          const selected = game.stake === s;
-          return (
-            <button
-              key={s}
-              type="button"
-              onClick={() => tapStake(s)}
-              aria-pressed={selected}
-              aria-label={`Stake ${s} points${allowed ? "" : " — not enough life"}`}
-              className={`coin flex h-[48px] w-[48px] flex-col items-center justify-center rounded-full ${
-                selected && allowed ? "coin-on" : ""
-              } ${!allowed ? "coin-off" : ""}`}
-            >
-              <span className="num text-[16px] font-black leading-none">{s}</span>
-              <span className="text-[8px] font-black leading-none tracking-widest">POINTS</span>
-            </button>
-          );
-        })}
-        <span className="max-w-[92px] text-[11px] leading-tight text-[#5a4632]">
-          Your life is your points — a stake can never be bigger than your life.
-        </span>
-      </div>
+      {/* Stake sheet — tap the small stake button to open it. */}
+      <StakePickerForGame
+        game={game}
+        open={stakeOpen}
+        onClose={() => setStakeOpen(false)}
+      />
 
       {hint && (
         <p role="status" className="mt-1.5 text-center text-[13px] font-bold text-[#C73E2C]">
@@ -419,9 +364,9 @@ export function DuelControls({ game }: { game: DuelGame }) {
 
       <p className="mt-1.5 text-center text-[11px] tracking-[0.08em] text-[#5a4632]">
         {game.price.demo
-          ? "Demo data — sample prices, not live"
+          ? "Demo data. Sample prices, not live"
           : attributionLabel(game.price.source)}
-        {" · "}30-second rounds · No real money
+        {" · "}10-second rounds · No real money
       </p>
     </footer>
   );

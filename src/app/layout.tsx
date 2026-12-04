@@ -3,9 +3,9 @@ import "./globals.css";
 import "./modern.css"; // Phase 4 modern system — AFTER globals.css (see modern.css header).
 
 export const metadata: Metadata = {
-  title: "Sakiyomi Perps — read the market, strike first",
+  title: "Sakiyomi Perps. Read the market, strike first",
   description:
-    "Turn-based samurai prediction duel on SOL — read the market, strike first. 30-second rounds, demo points only, no real money.",
+    "Turn-based samurai prediction duel on SOL. Read the market, strike first. 10-second rounds, demo points only, no real money.",
   // Relative icon path (no leading slash): under the /sakiyomi base path
   // on GitHub Pages this resolves to /sakiyomi/favicon.svg; on a server
   // deploy at / it resolves to /favicon.svg. An absolute "/favicon.svg"

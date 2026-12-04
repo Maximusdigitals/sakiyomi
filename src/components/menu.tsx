@@ -44,7 +44,7 @@ export default function Menu({ game, onPlay }: { game: DuelGame; onPlay: () => v
           read the market, strike first
         </p>
         <p className="mx-auto mt-2 max-w-[300px] text-[14px] leading-snug">
-          A 30-second prediction duel. Read SOL, pick your move, and strike
+          A 10-second prediction duel. Read SOL, pick your move, and strike
           before the other samurai does.
         </p>
         <p className="mt-1 text-[12px] tracking-[0.1em] text-[#5a4632]">
@@ -62,7 +62,7 @@ export default function Menu({ game, onPlay }: { game: DuelGame; onPlay: () => v
         </p>
         {game.price.demo && (
           <p className="mt-0.5 text-[12px] font-bold text-[#C73E2C]">
-            Demo data — sample prices, not live
+            Demo data. Sample prices, not live
           </p>
         )}
       </section>
@@ -80,14 +80,14 @@ export default function Menu({ game, onPlay }: { game: DuelGame; onPlay: () => v
         <span className="text-[12px] font-bold tracking-[0.1em] text-[#5a4632]">
           {game.running
             ? game.paused
-              ? "paused — pick up where you left off"
+              ? "paused. Pick up where you left off"
               : "your duel is still running"
             : "enter the duel"}
         </span>
       </button>
       {game.running && game.paused && (
         <p className="mt-2 text-center text-[13px] leading-snug text-[#5a4632]">
-          Duel {game.duel} · Round {game.round} paused — pick up where you
+          Duel {game.duel} · Round {game.round} paused. Pick up where you
           left off.
         </p>
       )}
@@ -132,25 +132,25 @@ export default function Menu({ game, onPlay }: { game: DuelGame; onPlay: () => v
         </h2>
         <div className="paper-panel mt-2 space-y-2.5 rounded-[2px] px-3 py-3 text-[14px] leading-snug">
           <p>
-            <span className="font-black">Long 斬上</span> — you think SOL is
+            <span className="font-black">Long 斬上.</span> You think SOL is
             going up.
           </p>
           <p>
-            <span className="font-black">Short 斬下</span> — you think SOL is
+            <span className="font-black">Short 斬下.</span> You think SOL is
             going down.
           </p>
           <p>
-            One round lasts 30 seconds. Pick before the last 5 — then your move
+            One round lasts 10 seconds. Pick before the last 2. Then your move
             is locked in.
           </p>
           <p>
             <span className="font-black">Your life IS your points.</span>{" "}
             Right call: he loses your stake. Wrong call: you lose your stake.
-            Drain his life to zero and you win the duel — +100 life, fresh
+            Drain his life to zero and you win the duel. +100 life, fresh
             opponent.
           </p>
           <p>
-            If the price ends flat, or you pick nothing — it&rsquo;s a draw. No
+            If the price ends flat, or you pick nothing, it&rsquo;s a draw. No
             damage either way.
           </p>
           <p>
@@ -166,13 +166,13 @@ export default function Menu({ game, onPlay }: { game: DuelGame; onPlay: () => v
           YOUR RECORDS
         </h2>
         <p className="mt-0.5 text-[12px] text-[#5a4632]">
-          Just you — no fake rivals, no made-up players.
+          Just you. No fake rivals, no made-up players.
         </p>
         <div className="paper-panel mt-2 divide-y-2 divide-[#1A1712]/10 rounded-[2px] px-3 py-1 text-[14px]">
           <div className="flex items-baseline justify-between py-1.5">
             <span className="font-bold">Best streak</span>
             <span className="num font-black">
-              {game.bestStreak > 0 ? `${game.bestStreak} wins in a row` : "—"}
+              {game.bestStreak > 0 ? `${game.bestStreak} wins in a row` : "·"}
             </span>
           </div>
           <div className="flex items-baseline justify-between py-1.5">
@@ -182,7 +182,7 @@ export default function Menu({ game, onPlay }: { game: DuelGame; onPlay: () => v
           <div className="flex items-baseline justify-between py-1.5">
             <span className="font-bold">Biggest single hit</span>
             <span className="num font-black">
-              {biggestHit !== null && biggestHit > 0 ? `−${biggestHit} to him` : "—"}
+              {biggestHit !== null && biggestHit > 0 ? `−${biggestHit} to him` : "·"}
             </span>
           </div>
           <div className="flex items-baseline justify-between py-1.5">
@@ -202,7 +202,7 @@ export default function Menu({ game, onPlay }: { game: DuelGame; onPlay: () => v
       {/* ---------- Points & money (demo) ---------- */}
       <section aria-label="Points and money" className="mt-5">
         <h2 className="text-[13px] font-black tracking-[0.2em] text-[#5a4632]">
-          POINTS &amp; MONEY — DEMO
+          POINTS &amp; MONEY · DEMO
         </h2>
         <div className="paper-panel mt-2 rounded-[2px] px-3 py-3">
           <p className="text-[14px] leading-snug">
@@ -211,8 +211,8 @@ export default function Menu({ game, onPlay }: { game: DuelGame; onPlay: () => v
             {" · "}$1 = 100 points, both ways.
           </p>
           <p className="mt-1 text-[12px] leading-snug text-[#5a4632]">
-            A preview of how buying points and cashing out could work. Demo —
-            no real money moves.
+            A preview of how buying points and cashing out could work. Demo.
+            No real money moves.
           </p>
           <div className="mt-2.5 flex gap-2">
             <button
@@ -241,7 +241,7 @@ export default function Menu({ game, onPlay }: { game: DuelGame; onPlay: () => v
         <div className="paper-panel mt-2 flex items-center gap-3 rounded-[2px] px-3 py-3">
           <img
             src="void-pfp.jpg"
-            alt="Maxwell's profile picture — Hyper character"
+            alt="Maxwell's profile picture, Hyper character"
             width={56}
             height={56}
             className="h-14 w-14 shrink-0 rounded-full border-2 border-[#1A1712] object-cover"

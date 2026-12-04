@@ -1,21 +1,20 @@
 "use client";
 
 /**
- * Sakiyomi Perps — floating HUD (Phase 6 Revised, Track B).
+ * Sakiyomi Perps — floating HUD (Phase 6 Revised, Track B; Phase 7 slim).
  *
- * The duel top layer is THREE small floating chips over the fullscreen
- * scene — never a bar, never a panel:
- *   1. top row chip: Menu · Duel/Round + streak · Past rounds
- *   2. life chip: the ONE shared tug-of-war bar (TugOfWarBar) — your
- *      life vs his, one balance that shifts as damage lands
+ * The duel top layer floats over the fullscreen scene, kept small so
+ * the fight shows:
+ *   1. top row chip: Menu · Duel/Round + streak · Past rounds — one
+ *      compact row, 44px buttons, no ornament, tight padding
+ *   2. life line: the ONE shared balance as a single thin line
+ *      (TugOfWarBar) — your life vs his, bare over the scene, no chip
  *   3. timer chip: countdown + draining stroke + plain-words phase line
  * A vermillion demo seal floats under them while the feed is demo.
  *
- * The chips are dark frosted (sk-surface-dark) with blur + hairline +
- * float shadow, 6px gaps between them so the scene shows through. All
- * game information is kept: life numbers, streak, duel count, round,
- * timer, phase. Nothing here owns layout heights — page.tsx positions
- * this stack absolutely over the scene.
+ * All game information is kept: life numbers, streak, duel count,
+ * round, timer, phase. Nothing here owns layout heights — page.tsx
+ * positions this stack absolutely over the scene.
  *
  * Same inputs as before (game, onQuit, onOpenHistory). Game logic
  * untouched — everything here reads `game` and calls the callbacks.
@@ -33,27 +32,26 @@ import {
 import { HistoryIcon } from "./icons";
 import { MOVE_NAMES } from "./MoveButtons";
 import type { Move } from "../../lib/points";
+import { LOCK_MS, ROUND_MS } from "../../lib/round-clock";
 import TugOfWarBar from "./TugOfWarBar";
 
 function phaseLine(game: DuelGame): string {
   if (game.phase === "locked") {
     return game.choice === "none"
-      // Micro-fix 2026-12-03: the old "...Watch it play out." tail
-      // truncated at 390px (scrollW 287 vs clientW 260). Short form fits.
-      ? "Locked in — no move this round."
-      : `Locked in! — ${MOVE_NAMES[game.choice as Move]}`;
+      ? "Locked in. No move this round."
+      : `Locked in! ${MOVE_NAMES[game.choice as Move]}`;
   }
   if (game.phase === "open") {
     return game.choice === "none"
-      ? "Pick a move — the clock is running."
-      : `${MOVE_NAMES[game.choice as Move]} — tap another move to change it.`;
+      ? "Pick a move. The clock is running."
+      : `${MOVE_NAMES[game.choice as Move]}. Tap another move to change it.`;
   }
   if (game.phase === "resolving") return "The price settles…";
-  return "Round over — next round starts on its own.";
+  return "Round over. Next round starts on its own.";
 }
 
 const chipStyle: React.CSSProperties = {
-  padding: "6px 10px",
+  padding: "4px 8px",
 };
 
 export default function ModernHud({
@@ -69,9 +67,9 @@ export default function ModernHud({
   const seconds = Math.ceil(game.timeLeftMs / 1000);
   const hot =
     game.phase === "open" || game.phase === "locked"
-      ? game.timeLeftMs <= 5000
+      ? game.timeLeftMs <= LOCK_MS
       : false;
-  const drain = Math.max(0, Math.min(1, game.timeLeftMs / 30000));
+  const drain = Math.max(0, Math.min(1, game.timeLeftMs / ROUND_MS));
   const counting =
     game.phase === "open" || game.phase === "locked";
 
@@ -84,13 +82,14 @@ export default function ModernHud({
           gap: 6,
         }}
       >
-        {/* Chip 1 — top row: Menu · counters · Past rounds */}
+        {/* Chip 1 — top row: Menu · counters · Past rounds. Compact: no
+            ornament row, 12px/10px counters, 44px buttons, 4px padding. */}
         <header className="sk-surface-dark" style={chipStyle}>
           <div
             style={{
               display: "flex",
               alignItems: "center",
-              gap: 8,
+              gap: 6,
             }}
           >
             <motion.button
@@ -104,36 +103,29 @@ export default function ModernHud({
                 justifyContent: "center",
                 gap: 2,
                 minHeight: 44,
-                minWidth: 64,
-                padding: "0 12px",
+                minWidth: 56,
+                padding: "0 10px",
                 borderRadius: 999,
                 border: `1px solid ${color.hairlineOnDark}`,
                 background: "rgba(247, 241, 227, 0.14)",
                 color: color.paperSoft,
-                fontSize: 14,
+                fontSize: 13,
                 fontWeight: 700,
                 cursor: "pointer",
                 WebkitTapHighlightColor: "transparent",
                 touchAction: "manipulation",
               }}
             >
-              <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>
+              <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>
                 ‹
               </span>
               Menu
             </motion.button>
 
             <div style={{ minWidth: 0, flex: 1, textAlign: "center" }}>
-              <div
-                aria-hidden="true"
-                style={{ fontSize: 11, lineHeight: 1, color: color.vermillion }}
-              >
-                ⛩
-              </div>
               <p
                 className="sk-num"
                 style={{
-                  marginTop: 1,
                   fontSize: 12,
                   fontWeight: 800,
                   letterSpacing: "0.02em",
@@ -167,15 +159,15 @@ export default function ModernHud({
                 display: "inline-flex",
                 alignItems: "center",
                 justifyContent: "center",
-                gap: 6,
+                gap: 5,
                 minHeight: 44,
-                minWidth: 64,
-                padding: "0 12px",
+                minWidth: 56,
+                padding: "0 10px",
                 borderRadius: 999,
                 border: `1px solid ${color.hairlineOnDark}`,
                 background: "rgba(247, 241, 227, 0.14)",
                 color: color.paperSoft,
-                fontSize: 13,
+                fontSize: 12,
                 fontWeight: 700,
                 cursor: "pointer",
                 WebkitTapHighlightColor: "transparent",
@@ -183,17 +175,14 @@ export default function ModernHud({
                 whiteSpace: "nowrap",
               }}
             >
-              <HistoryIcon size={18} />
+              <HistoryIcon size={16} />
               Past rounds
             </motion.button>
           </div>
         </header>
 
-        {/* Chip 2 — ONE shared life bar: the tug-of-war. */}
-        <div
-          className="sk-surface-dark"
-          style={{ padding: "8px 10px 6px" }}
-        >
+        {/* The life line — bare over the scene, no chip, no pill. */}
+        <div style={{ padding: "0 2px" }}>
           <TugOfWarBar
             playerLife={game.playerLife}
             enemyLife={game.enemyLife}
@@ -201,11 +190,12 @@ export default function ModernHud({
           />
         </div>
 
-        {/* Chip 3 — countdown + draining stroke + phase line. The
-            countdown cell is fixed h-[24px] (phase-3 microfix, kept):
-            the ":28" numeral is 22px but the result "—" / "Settling…"
-            spans are 13px, so a free height shrank the header at
-            result and the arena jumped. Fixed height keeps it constant. */}
+        {/* Chip 3 — countdown + draining stroke + phase line. Smaller:
+            18px countdown, 4px drain, 11px phase line. The countdown
+            cell is fixed h-[20px] (phase-3 microfix, kept): the ":28"
+            numeral is 18px but the result "·" / "Settling…" spans are
+            13px, so a free height shrank the header at result and the
+            arena jumped. Fixed height keeps it constant. */}
         <div className="sk-surface-dark" style={chipStyle}>
           <div
             style={{
@@ -217,8 +207,8 @@ export default function ModernHud({
             <div
               style={{
                 display: "flex",
-                height: 24,
-                width: 56,
+                height: 20,
+                width: 48,
                 flexShrink: 0,
                 alignItems: "center",
                 justifyContent: "center",
@@ -243,14 +233,14 @@ export default function ModernHud({
                     color: color.paperSoft,
                   }}
                 >
-                  —
+                  ·
                 </span>
               ) : (
                 <span
                   className={`sk-num ${hot && !reduced ? "sk-countdown-hot" : ""}`}
                   aria-label={`${seconds} seconds left`}
                   style={{
-                    fontSize: 22,
+                    fontSize: 18,
                     fontWeight: type.display.weight,
                     letterSpacing: type.display.tracking,
                     lineHeight: 1,
@@ -264,7 +254,7 @@ export default function ModernHud({
             <div style={{ minWidth: 0, flex: 1 }}>
               <div
                 style={{
-                  height: 5,
+                  height: 4,
                   width: "100%",
                   overflow: "hidden",
                   borderRadius: 999,
@@ -284,11 +274,11 @@ export default function ModernHud({
               </div>
               <p
                 style={{
-                  marginTop: 3,
+                  marginTop: 2,
                   overflow: "hidden",
                   textOverflow: "ellipsis",
                   whiteSpace: "nowrap",
-                  fontSize: 12,
+                  fontSize: 11,
                   fontWeight: 700,
                   lineHeight: 1.2,
                   color: "rgba(247, 241, 227, 0.85)",
@@ -310,7 +300,7 @@ export default function ModernHud({
             }}
           >
             <span className="seal-stamp rounded-[2px] px-2.5 py-1 text-[12px] font-black tracking-wide">
-              Demo data — sample prices, not live
+              Demo data. Sample prices, not live
             </span>
           </div>
         )}

@@ -206,7 +206,7 @@ export function applyCashOut(life: number, points: number): CashOutCalc {
     return {
       pointsRemoved: 0,
       usdGained: 0,
-      refused: "Cashing out would leave less than 10 life — the minimum stake.",
+      refused: "Cashing out would leave less than 10 life. That is the minimum stake.",
     };
   }
   return { pointsRemoved: points, usdGained: points / POINTS_PER_USD };

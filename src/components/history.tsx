@@ -50,7 +50,7 @@ export default function History({
 
         {history.length === 0 ? (
           <p className="mt-4 text-center text-[15px] leading-snug">
-            No rounds yet — fight your first duel and they will show up here.
+            No rounds yet. Fight your first duel and they will show up here.
           </p>
         ) : (
           <ul className="mt-3 space-y-2">

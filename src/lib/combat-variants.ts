@@ -448,6 +448,378 @@ export interface ExchangePose extends VariantPose {
   totalMs: number;
 }
 
+// ---------------------------------------------------------------------------
+// PHASE 7 — continuous skirmish loop (Worker 4).
+// ---------------------------------------------------------------------------
+// Maxwell's live play-test complaint (2026-12-04 17:37 WAT): "they just
+// hit and they rest... there's no actual action going on... the samurai
+// themselves they don't fight they don't actually go through a sequence."
+// The resolve exchange (five beats, above) is only the END of the round.
+// This section is the REST of the round: a living duel that runs
+// continuously through the open + locked phases, built from short
+// randomized beats (~1.5-2.5s, shorter in the locked escalation window),
+// never the same beat twice in a row, escalating as the clock runs down.
+//
+// Design rules (all enforced by the pure helpers here, unit-tested):
+// - The PLAN is data: planSkirmish(roundMs) lays out the whole round's
+//   beats up front (types, durations, actors, directions) from the live
+//   ROUND_MS / LOCK_AT_MS, so the 30s -> 10s change needs no scene edit.
+// - STANCE continuity: every beat leaves a persistent stance delta
+//   (approach = closer, retreat = further, circle = lateral drift). The
+//   scene lerps the stance from -> to across the beat and commits it at
+//   the boundary, so a fighter NEVER teleports between beats. The pose
+//   at p=0 is exactly the from-stance and at p=1 exactly the to-stance.
+// - KATANA continuity: every transient katana/twist/crouch term is 0 at
+//   p=0 and p=1, so the blade is always at READY at a beat boundary —
+//   and the resolving phase eases the whole skirmish out before the
+//   exchange starts, so the resolve never snaps from a mid-swing pose.
+// - The scene applies the pose as an OFFSET on top of the idle fighter
+//   (breathing/sway keep running underneath), and only while no exchange
+//   is active; the exchange block owns the fighters untouched.
+// - Reduced motion: the scene damps the skirmish blend to 0 — the
+//   fighters fall back to the (already damped) idle, no sparks, no shake.
+
+export type SkirmishBeatType =
+  | "approach"
+  | "feint"
+  | "clash"
+  | "retreat"
+  | "circle"
+  | "guard";
+
+export type SkirmishActor = "player" | "enemy" | "both";
+
+export interface SkirmishBeat {
+  type: SkirmishBeatType;
+  durationMs: number;
+  actor: SkirmishActor;
+  /** Circle direction: -1 = screen-left, +1 = screen-right. */
+  dir: -1 | 1;
+  /** 0.7..1 — how committed the approach is (approach beats only). */
+  close: number;
+}
+
+export interface SkirmishPlan {
+  beats: SkirmishBeat[];
+  totalMs: number;
+  /** ms into the round where the escalation window opens (== LOCK_AT_MS). */
+  escalationAtMs: number;
+}
+
+/** Persistent fighter stance: x = world-lateral drift, z = distance
+    CLOSED toward the opponent (0 = base gap, 0.9 = blades can touch).
+    Clamped by clampStance so a long round never walks a fighter off
+    the ring or through the other fighter. */
+export interface SkirmishStance {
+  x: number;
+  z: number;
+}
+
+export interface SkirmishFighterPose {
+  /** Lateral offset (world units) — stance + transient. */
+  x: number;
+  /** Toward-opponent offset (world units) — stance + transient. */
+  z: number;
+  katanaRotX: number;
+  katanaRotZ: number;
+  torsoTwist: number;
+  /** 0..1 crouch. */
+  crouch: number;
+  /** Extra group rotation.y. */
+  rotY: number;
+}
+
+export interface SkirmishPose {
+  player: SkirmishFighterPose;
+  enemy: SkirmishFighterPose;
+  /** 0..1 clash spark/flash intensity (peaks mid-clash-beat). */
+  clashFlash: number;
+  /** 0..1 camera push-in for this beat. */
+  camPush: number;
+  /** Camera shake amplitude (world units, 0 when none). */
+  shake: number;
+}
+
+const SKIRMISH_TYPES: SkirmishBeatType[] = [
+  "approach",
+  "feint",
+  "clash",
+  "retreat",
+  "circle",
+  "guard",
+];
+
+/**
+ * Lay out one round's skirmish beats. Durations 1500-2500ms while the
+ * round is open, 1000-1500ms once the locked escalation window opens
+ * (escalationAtMs = lockAtMs, so the pace quickens exactly when the
+ * clock locks). Never the same type twice in a row; the first beat is
+ * never a clash (the fighters are still at full distance); single-actor
+ * beats alternate who leads so neither fighter is always the aggressor.
+ * `rand` is injectable so the plan is unit-testable with a seeded rng.
+ */
+export function planSkirmish(
+  roundMs: number,
+  lockAtMs: number,
+  rand: () => number = Math.random,
+): SkirmishPlan {
+  const escalationAtMs = Math.max(0, Math.min(lockAtMs, roundMs));
+  const beats: SkirmishBeat[] = [];
+  let t = 0;
+  let prevType: SkirmishBeatType | null = null;
+  let prevPrevType: SkirmishBeatType | null = null;
+  let prevActor: SkirmishActor | null = null;
+  while (t < roundMs) {
+    const remaining = roundMs - t;
+    const escalated = t >= escalationAtMs;
+    let dur = escalated ? 1000 + rand() * 500 : 1500 + rand() * 1000;
+    if (dur > remaining) dur = remaining;
+    const d = Math.round(dur);
+    if (d < 700) {
+      // Tail too short for its own beat: fold it into the last beat.
+      if (beats.length > 0) beats[beats.length - 1].durationMs += remaining;
+      t = roundMs;
+      break;
+    }
+    let type = SKIRMISH_TYPES[Math.floor(rand() * SKIRMISH_TYPES.length)];
+    let guardN = 0;
+    // Never the same type twice in a row — and never the same type
+    // twice within three beats either, so a short 10s round (4-6 beats)
+    // cannot come out 60% guard. With 6 types there are always >= 4
+    // legal picks, so the loop always terminates.
+    while (
+      (type === prevType ||
+        type === prevPrevType ||
+        (beats.length === 0 && type === "clash")) &&
+      guardN++ < 10
+    ) {
+      type = SKIRMISH_TYPES[Math.floor(rand() * SKIRMISH_TYPES.length)];
+    }
+    let actor: SkirmishActor;
+    if (type === "clash" || type === "guard" || type === "circle") {
+      actor = "both";
+    } else {
+      actor = rand() < 0.5 ? "player" : "enemy";
+      if (actor === prevActor && rand() < 0.7) {
+        actor = actor === "player" ? "enemy" : "player";
+      }
+    }
+    beats.push({
+      type,
+      durationMs: d,
+      actor,
+      dir: rand() < 0.5 ? -1 : 1,
+      close: 0.7 + rand() * 0.3,
+    });
+    prevPrevType = prevType;
+    prevType = type;
+    prevActor = actor;
+    t += d;
+  }
+  return { beats, totalMs: t, escalationAtMs };
+}
+
+/** The persistent stance change a beat leaves behind (committed at the
+    beat boundary). Approach closes distance, retreat opens it, circle
+    drifts both fighters laterally together (an orbit, not a sidestep),
+    clash ends a touch closer; feint and guard leave the stance alone. */
+export function skirmishStanceDelta(beat: SkirmishBeat): {
+  player: SkirmishStance;
+  enemy: SkirmishStance;
+} {
+  const zero: SkirmishStance = { x: 0, z: 0 };
+  switch (beat.type) {
+    case "approach": {
+      const dz = 0.5 * beat.close;
+      if (beat.actor === "player") return { player: { x: 0, z: dz }, enemy: { x: 0, z: 0.06 } };
+      if (beat.actor === "enemy") return { player: { x: 0, z: 0.06 }, enemy: { x: 0, z: dz } };
+      return { player: { x: 0, z: dz * 0.6 }, enemy: { x: 0, z: dz * 0.6 } };
+    }
+    case "retreat": {
+      const dz = -0.5;
+      if (beat.actor === "player") return { player: { x: 0, z: dz }, enemy: { x: 0, z: 0.1 } };
+      if (beat.actor === "enemy") return { player: { x: 0, z: 0.1 }, enemy: { x: 0, z: dz } };
+      return { player: { x: 0, z: dz * 0.6 }, enemy: { x: 0, z: dz * 0.6 } };
+    }
+    case "circle": {
+      const dx = 0.3 * beat.dir;
+      return { player: { x: dx, z: -0.05 }, enemy: { x: dx, z: -0.05 } };
+    }
+    case "clash":
+      return { player: { x: 0, z: 0.15 }, enemy: { x: 0, z: 0.15 } };
+    case "feint":
+    case "guard":
+    default:
+      return { player: zero, enemy: zero };
+  }
+}
+
+/** Stance bounds: lateral drift never leaves the ring, closing never
+    passes through the opponent (base gap 2.55, max close 0.9 + 0.9). */
+export function clampStance(s: SkirmishStance): SkirmishStance {
+  return {
+    x: Math.max(-0.7, Math.min(0.7, s.x)),
+    z: Math.max(0, Math.min(0.9, s.z)),
+  };
+}
+
+export function addStance(a: SkirmishStance, b: SkirmishStance): SkirmishStance {
+  return { x: a.x + b.x, z: a.z + b.z };
+}
+
+/** Block katana (defender's blade across the body) — same pose the
+    resolve exchange uses, so a guard beat reads as the same block. */
+const SKIRMISH_BLOCK: [number, number] = [-0.15, 1.35];
+/** Clash katana (blades meet at the centre point) — same as clashPose. */
+const SKIRMISH_CLASH: [number, number] = [-0.55, -0.85];
+
+/**
+ * One skirmish beat's pose at progress p (0..1). The stance lerps
+ * from -> to across the beat (easeInOut — the persistent position
+ * change); every katana / twist / crouch term is a transient that is 0
+ * at p=0 and p=1, so the blade is at READY at every beat boundary.
+ * `escalation` 0..1 (locked phase) lifts amplitudes ~15% and brightens
+ * the clash flash. Returned per-fighter z is "toward the opponent";
+ * the scene multiplies by each fighter's dirZ. Enemy katanaRotZ /
+ * torsoTwist are pre-mirrored (his group is rotated PI — same
+ * convention as the draw clash in exchangePose).
+ */
+export function skirmishPose(
+  beat: SkirmishBeat,
+  p: number,
+  escalation: number,
+  fromP: SkirmishStance,
+  toP: SkirmishStance,
+  fromE: SkirmishStance,
+  toE: SkirmishStance,
+): SkirmishPose {
+  const pc = clamp01(p);
+  const esc = clamp01(escalation);
+  const amp = 1 + 0.15 * esc;
+  const pulse = Math.sin(pc * Math.PI); // 0 at both ends, 1 mid-beat
+  const tremble = (a: number, hz: number, on: boolean) =>
+    on ? a * Math.sin(pc * beat.durationMs * 0.012 * hz + beat.durationMs) : 0;
+
+  // stance lerp: the persistent position change, eased across the beat.
+  const sp = easeInOut(pc);
+  const sP: SkirmishStance = {
+    x: lerp(fromP.x, toP.x, sp),
+    z: lerp(fromP.z, toP.z, sp),
+  };
+  const sE: SkirmishStance = {
+    x: lerp(fromE.x, toE.x, sp),
+    z: lerp(fromE.z, toE.z, sp),
+  };
+
+  const mk = (): SkirmishFighterPose => ({
+    x: 0,
+    z: 0,
+    katanaRotX: READY.rotX,
+    katanaRotZ: READY.rotZ,
+    torsoTwist: 0,
+    crouch: 0,
+    rotY: 0,
+  });
+  const actorPose = mk();
+  const otherPose = mk();
+  let clashFlash = 0;
+  let camPush = 0;
+  let shake = 0;
+
+  if (beat.type === "approach") {
+    // Step in (the stance lerp IS the step) with the blade lifting and
+    // the body coiling; the reactor braces a fraction.
+    actorPose.katanaRotX = READY.rotX - 0.2 * pulse;
+    actorPose.katanaRotZ = READY.rotZ - 0.35 * pulse;
+    actorPose.torsoTwist = -0.15 * pulse;
+    actorPose.crouch = 0.06 * pulse;
+    otherPose.katanaRotZ = READY.rotZ - 0.15 * pulse;
+    otherPose.torsoTwist = 0.05 * pulse;
+    camPush = 0.12 * pulse;
+  } else if (beat.type === "feint") {
+    // A quick dart in and out with a blade flick; the reactor flinches.
+    actorPose.z = 0.35 * amp * pulse;
+    actorPose.katanaRotX = READY.rotX - 0.25 * pulse;
+    actorPose.torsoTwist = 0.2 * pulse;
+    otherPose.torsoTwist = -0.12 * pulse;
+    otherPose.katanaRotZ = READY.rotZ - 0.2 * pulse;
+    camPush = 0.08 * pulse;
+  } else if (beat.type === "clash") {
+    // Both step in, blades meet at p~0.5 and LOCK (tremble + sparks),
+    // then part. The lock is the beat Maxwell asked for: a bind, not a
+    // single swing.
+    const inProfile =
+      pc < 0.45 ? easeOut(pc / 0.45) : pc < 0.75 ? 1 : 1 - easeOut((pc - 0.75) / 0.25);
+    const locking = pc > 0.45 && pc < 0.75;
+    for (const f of [actorPose, otherPose]) {
+      f.z = 0.8 * amp * inProfile;
+      f.katanaRotX = lerp(READY.rotX, SKIRMISH_CLASH[0], inProfile) + tremble(0.04, 5.1, locking);
+      f.katanaRotZ = lerp(READY.rotZ, SKIRMISH_CLASH[1], inProfile) + tremble(0.035, 4.3, locking);
+      f.torsoTwist = 0.15 * inProfile;
+    }
+    clashFlash = Math.exp(-Math.pow((pc - 0.5) / 0.08, 2)) * (0.7 + 0.3 * esc);
+    camPush = 0.25 * inProfile;
+    shake = locking ? 0.02 : 0;
+  } else if (beat.type === "retreat") {
+    // Step back (the stance lerp IS the step), blade dropping low, a
+    // half-crouch; the other fighter follows a fraction.
+    actorPose.katanaRotZ = READY.rotZ + 0.2 * pulse;
+    actorPose.crouch = 0.1 * pulse;
+    actorPose.torsoTwist = 0.1 * pulse;
+    otherPose.katanaRotZ = READY.rotZ - 0.1 * pulse;
+  } else if (beat.type === "circle") {
+    // Both drift laterally together (the stance lerp IS the orbit) with
+    // an extra sidestep pulse and a turn to keep facing each other.
+    for (const f of [actorPose, otherPose]) {
+      f.x = 0.15 * beat.dir * pulse;
+      f.rotY = 0.12 * beat.dir * pulse;
+      f.katanaRotZ = READY.rotZ - 0.15 * pulse;
+      f.z = -0.05 * pulse;
+    }
+    camPush = 0.08 * pulse;
+  } else {
+    // guard: both raise the blade across the body and HOLD it with a
+    // strain tremble, then lower. Same block pose as the resolve.
+    const blockProfile =
+      pc < 0.3 ? easeOut(pc / 0.3) : pc < 0.7 ? 1 : 1 - easeOut((pc - 0.7) / 0.3);
+    const holding = pc > 0.3 && pc < 0.7;
+    for (const f of [actorPose, otherPose]) {
+      f.katanaRotX =
+        lerp(READY.rotX, SKIRMISH_BLOCK[0], blockProfile) + tremble(0.03, 4.7, holding);
+      f.katanaRotZ =
+        lerp(READY.rotZ, SKIRMISH_BLOCK[1], blockProfile) + tremble(0.025, 5.3, holding);
+      f.crouch = 0.12 * blockProfile;
+      f.torsoTwist = 0.08 * blockProfile;
+    }
+    camPush = 0.1 * blockProfile;
+  }
+
+  // Assign actor/other to player/enemy. Enemy values are mirrored on
+  // katanaRotZ / torsoTwist (his group is rotated PI).
+  const assign = (
+    f: SkirmishFighterPose,
+    s: SkirmishStance,
+    mirror: boolean,
+  ): SkirmishFighterPose => ({
+    x: s.x + f.x,
+    z: s.z + f.z,
+    katanaRotX: f.katanaRotX,
+    katanaRotZ: mirror ? -f.katanaRotZ : f.katanaRotZ,
+    torsoTwist: mirror ? -f.torsoTwist : f.torsoTwist,
+    crouch: f.crouch,
+    rotY: f.rotY,
+  });
+  const playerF = beat.actor === "enemy" ? otherPose : actorPose;
+  const enemyF = beat.actor === "enemy" ? actorPose : otherPose;
+  return {
+    player: assign(playerF, sP, false),
+    enemy: assign(enemyF, sE, true),
+    clashFlash,
+    camPush,
+    shake,
+  };
+}
+
 export function exchangePose(v: CombatVariant, tMs: number): ExchangePose {
   const b = variantBeats(v);
   const t = Math.max(0, Math.min(tMs, b.totalMs));

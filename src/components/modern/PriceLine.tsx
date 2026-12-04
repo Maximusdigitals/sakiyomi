@@ -12,7 +12,7 @@
  *
  * Restyle only: frosted `.sk-price-line` card (16px radius, hairline),
  * same ink line + gold start dot + vermillion now dot, "Flat so far" /
- * "Stalled — flat line" in plain words. The ticker line under it says
+ * "Stalled. Flat line" in plain words. The ticker line under it says
  * "SOL $66.92 · Jupiter · just now" with the clock icon; stalled and
  * demo states are labelled exactly as the phase-3 PriceTicker did —
  * never hidden.
@@ -60,12 +60,12 @@ export function PriceTicker({ game }: { game: DuelGame }) {
   let text: string;
   let tone: "normal" | "stale" = "normal";
   if (price.value === null) {
-    text = "SOL — · waiting for the first price…";
+    text = "SOL · waiting for the first price…";
   } else if (price.demo) {
-    text = `SOL ${formatPrice(price.value)} · Demo data — sample prices, not live`;
+    text = `SOL ${formatPrice(price.value)} · Demo data. Sample prices, not live`;
   } else if (price.stalled) {
     const s = price.ageMs !== null ? Math.round(price.ageMs / 1000) : 0;
-    text = `SOL ${formatPrice(price.value)} · ${sourceLabel(price.source)} · Price feed stalled — last tick ${s}s ago`;
+    text = `SOL ${formatPrice(price.value)} · ${sourceLabel(price.source)} · Price feed stalled. Last tick ${s}s ago`;
     tone = "stale";
   } else {
     text = `SOL ${formatPrice(price.value)} · ${sourceLabel(price.source)} · ${freshnessLabel(price.ageMs)}`;
@@ -159,7 +159,7 @@ export function ModernPriceLine({ game }: { game: DuelGame }) {
               color: color.vermillion,
             }}
           >
-            Stalled — flat line
+            Stalled. Flat line
           </span>
         ) : span === 0 ? (
           <span style={{ flexShrink: 0, color: color.inkSecondary }}>

@@ -1,16 +1,19 @@
 "use client";
 
 /**
- * Sakiyomi Perps — floating duel controls (Phase 6 Revised, Track B).
+ * Sakiyomi Perps — floating duel controls (Phase 6 Revised, Track B;
+ * Phase 7 slim).
  *
  * The bottom layer is a stack of SEPARATE floating chips over the
  * fullscreen scene — never a solid footer strip, never a panel that eats
  * the fight:
+ *   - move tablets: Long / Short — slim oval floating tablets
+ *     (MoveButtons), with the small stake button beside them. Tapping
+ *     it opens the stake sheet (10 / 50 / 100).
  *   - price chip: the in-round price line + ticker (price + source +
- *     freshness) in one frosted paper surface
- *   - move tablets: Long / Short — oval floating tablets (MoveButtons)
- *   - stake chip: the 10 / 50 / 100 gold-coin row in a frosted surface
- *   - attribution pill: tiny dark pill, "Data by Jupiter · 30-second
+ *     freshness) in one frosted paper surface — moved DOWN below the
+ *     move row so the chart sits clear of the fighters.
+ *   - attribution pill: tiny dark pill, "Data by Jupiter · 10-second
  *     rounds · No real money" (or the demo line on demo feed)
  *
  * 6px gaps between the chips so the scene shows through. Nothing here
@@ -23,13 +26,16 @@
  * Two moves only (Long / Short); no third move, no range (SPEC §3).
  */
 
+import { useState } from "react";
 import type { DuelGame } from "../../lib/duel";
 import { color } from "../../lib/design-tokens";
 import { ModernPriceBlock, attributionLabel } from "./PriceLine";
 import MoveButtons from "./MoveButtons";
-import { StakeChipsForGame } from "./StakeChips";
+import { StakeButton, StakePickerForGame } from "./StakeChips";
 
 export default function ModernDuelControls({ game }: { game: DuelGame }) {
+  const [stakeOpen, setStakeOpen] = useState(false);
+
   return (
     <div
       style={{
@@ -38,23 +44,25 @@ export default function ModernDuelControls({ game }: { game: DuelGame }) {
         gap: 6,
       }}
     >
-      {/* Price chip — the round's live line + ticker, floating. */}
+      {/* Move tablets — slim, floating, bottom only — with the small
+          stake button beside them. */}
+      <MoveButtons
+        game={game}
+        sideAction={
+          <StakeButton
+            stake={game.stake}
+            onOpen={() => setStakeOpen(true)}
+          />
+        }
+      />
+
+      {/* Price chip — the round's live line + ticker, floating. Below
+          the move row now, so the chart sits clear of the fighters. */}
       <div
         className="sk-surface"
         style={{ padding: "8px 10px 6px", borderRadius: 20 }}
       >
         <ModernPriceBlock game={game} />
-      </div>
-
-      {/* Move tablets — oval, floating, bottom only. */}
-      <MoveButtons game={game} />
-
-      {/* Stake chip — the gold-coin row, floating. */}
-      <div
-        className="sk-surface"
-        style={{ padding: "8px 10px 2px", borderRadius: 20 }}
-      >
-        <StakeChipsForGame game={game} />
       </div>
 
       {/* Attribution — tiny dark pill, readable over the scene. */}
@@ -76,10 +84,17 @@ export default function ModernDuelControls({ game }: { game: DuelGame }) {
         }}
       >
         {game.price.demo
-          ? "Demo data — sample prices, not live"
+          ? "Demo data. Sample prices, not live"
           : attributionLabel(game.price.source)}
-        {" · "}30-second rounds · No real money
+        {" · "}10-second rounds · No real money
       </p>
+
+      {/* Stake sheet — tap the small stake button to open it. */}
+      <StakePickerForGame
+        game={game}
+        open={stakeOpen}
+        onClose={() => setStakeOpen(false)}
+      />
     </div>
   );
 }

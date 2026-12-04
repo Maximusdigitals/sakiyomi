@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 
 const TIPS = [
-  "Long when SOL climbs. Short when it drops. Flat price — or no pick — is a draw.",
+  "Long when SOL climbs. Short when it drops. Flat price, or no pick, is a draw.",
   "Your life is your points. A wrong call costs your stake.",
   "Right call: he loses your stake. Wrong call: you lose your stake.",
   "Win the duel by draining his life to zero.",

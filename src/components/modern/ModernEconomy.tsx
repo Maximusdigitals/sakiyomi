@@ -5,7 +5,7 @@
    $1 = 100 points both ways; mock wallet starts at $10; you are charged
    ONLY for the points actually received (buying $5 at life 800 adds 200
    points and spends $2, not $5); cash-out must leave at least 10 life.
-   "Demo — no real money moves" stays on EVERY screen, now a vermillion
+   "Demo. No real money moves" stays on EVERY screen, now a vermillion
    pill (.sk-stamp) plus the plain sentence. No payment integration of
    any kind, anywhere — the wallet is pretend, nothing leaves the phone.
    Props mirror Economy ({ game, initialTab, onClose }) for a one-for-one
@@ -64,7 +64,7 @@ export default function ModernEconomy({
     const newLife = Math.min(1000, life + calc.pointsAdded);
     const newWallet = Math.round((wallet - calc.usdSpent) * 100) / 100;
     setLastAction(
-      `Done — +${calc.pointsAdded} points. Life now ${newLife} · mock wallet ${money(newWallet)}.`,
+      `Done. +${calc.pointsAdded} points. Life now ${newLife} · mock wallet ${money(newWallet)}.`,
     );
   };
 
@@ -89,7 +89,7 @@ export default function ModernEconomy({
     const newLife = life - calc.pointsRemoved;
     const newWallet = Math.round((wallet + calc.usdGained) * 100) / 100;
     setLastAction(
-      `Done — cashed out ${calc.pointsRemoved} points for ${money(calc.usdGained)}. Life now ${newLife} · mock wallet ${money(newWallet)}.`,
+      `Done. Cashed out ${calc.pointsRemoved} points for ${money(calc.usdGained)}. Life now ${newLife} · mock wallet ${money(newWallet)}.`,
     );
   };
 
@@ -137,13 +137,13 @@ export default function ModernEconomy({
       title="Points & money"
       subtitle="Rate: $1 = 100 points, both ways."
       onClose={onClose}
-      ariaLabel="Demo economy — no real money moves"
+      ariaLabel="Demo economy. No real money moves"
     >
       {/* Demo label — on EVERY buy/cash-out screen */}
       <div style={{ marginTop: 12, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4 }}>
-        <span className="sk-stamp">Demo — no real money moves</span>
+        <span className="sk-stamp">Demo. No real money moves</span>
         <p style={{ fontSize: typeScale.caption.size, lineHeight: 1.35, color: color.inkSecondary }}>
-          Concept preview. The wallet is pretend — no payment, no real money,
+          Concept preview. The wallet is pretend. No payment, no real money,
           nothing leaves your phone.
         </p>
       </div>
@@ -220,7 +220,7 @@ export default function ModernEconomy({
           <div className="sk-card" style={{ marginTop: 12, padding: "10px 12px" }}>
             {buyAtFullLife ? (
               <p style={{ fontSize: 14, fontWeight: 700 }}>
-                Already at full life — you can&apos;t buy more points right now.
+                Already at full life. You can&apos;t buy more points right now.
               </p>
             ) : buyPreview.refused ? (
               <p style={{ fontSize: 14, fontWeight: 700, color: color.vermillion }}>
@@ -228,7 +228,7 @@ export default function ModernEconomy({
               </p>
             ) : buyPreview.capped ? (
               <p style={{ fontSize: 14, lineHeight: 1.35 }}>
-                Life full at 1,000 — you only pay for the {buyPreview.pointsAdded}{" "}
+                Life full at 1,000. You only pay for the {buyPreview.pointsAdded}{" "}
                 points you receive: {money(buyPreview.usdSpent)}.
               </p>
             ) : (
@@ -255,7 +255,7 @@ export default function ModernEconomy({
             </ModernButton>
           </div>
           <p style={{ marginTop: 6, textAlign: "center", fontSize: typeScale.caption.size, color: color.inkSecondary }}>
-            Demo — no real money moves. This button spends pretend dollars only.
+            Demo. No real money moves. This button spends pretend dollars only.
           </p>
         </div>
       ) : (
@@ -336,7 +336,7 @@ export default function ModernEconomy({
             </ModernButton>
           </div>
           <p style={{ marginTop: 6, textAlign: "center", fontSize: typeScale.caption.size, color: color.inkSecondary }}>
-            Demo — no real money moves. This button pays pretend dollars only.
+            Demo. No real money moves. This button pays pretend dollars only.
           </p>
         </div>
       )}
