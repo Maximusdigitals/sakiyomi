@@ -104,8 +104,8 @@ export default function StakeChips({
                   justifyContent: "center",
                   flex: 1,
                   maxWidth: 84,
-                  minHeight: 48,
-                  padding: "6px 8px",
+                  minHeight: 44,
+                  padding: "4px 8px",
                   borderRadius: 999,
                   border: `1px solid ${selected && isAllowed ? "transparent" : color.hairline}`,
                   background: color.paperSoft,
@@ -126,12 +126,12 @@ export default function StakeChips({
                     display: "flex",
                     alignItems: "center",
                     gap: 4,
-                    fontSize: 17,
+                    fontSize: 16,
                     fontWeight: 800,
                     lineHeight: 1,
                   }}
                 >
-                  <CoinsIcon size={16} />
+                  <CoinsIcon size={15} />
                   {s}
                 </span>
                 <span
@@ -152,23 +152,23 @@ export default function StakeChips({
         </div>
         <p
           style={{
-            marginTop: 6,
+            marginTop: 4,
             textAlign: "center",
-            fontSize: 11,
+            fontSize: 10,
             lineHeight: 1.35,
             color: color.inkSecondary,
+            whiteSpace: "nowrap",
           }}
         >
-          Your life is your points — a stake can never be bigger than your
-          life.
+          A stake can never be bigger than your life.
         </p>
         <p
           role="status"
           style={{
-            minHeight: 20,
-            marginTop: 2,
+            minHeight: 16,
+            marginTop: 0,
             textAlign: "center",
-            fontSize: 13,
+            fontSize: 12,
             fontWeight: 700,
             color: color.vermillion,
           }}

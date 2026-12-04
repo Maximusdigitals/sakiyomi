@@ -16,104 +16,14 @@
 // when /api/price is absent. Both paths return the same PriceSource
 // values, so round-source locking (duel.ts §4.2a) works unchanged.
 //
-// GUARD BAND — ADAPTIVE (3 Dec 2026, Maxwell's call, 16:49 WAT;
-// verify/jupiter-long-analysis.log): the fixed ±0.08% is DEAD — pooled
-// over 70 min / 716 windows it won only 32% (51% calm / 22% volatile /
-// 31% long-run), a trap in 2 of 3 regimes, and NO fixed band stays in the
-// 40–55% target in every regime. The band is now 1.0 × the trailing
-// median |30s move| over the last 5 min of completed 30s windows,
-// rounded to 0.01% steps, clamped to [±0.05%, ±0.30%], frozen per round.
-// Measured at factor 1.0 on the pooled stream: 49% pooled, per-regime
-// 46% / 42% / 51% — ALL THREE inside target, the only option tested
-// that does that. Typical band players see: median 0.124%, p90 0.192%.
-// When fewer than 10 trailing windows exist (first ~5 min of a session,
-// or history expired after a long stall), the fixed ±0.12% default is
-// used instead — pooled centre (48%), never ±0.08%.
-//
-// WINDOW CONSTRUCTION mirrors verify/jupiter-pool-analysis.mjs exactly:
-// for each tick as a window start in the last 5 min, pair it with the
-// first tick at/after start+30s; keep only completed windows (both
-// endpoints present, end ≥ start+30s−2s). Demo-mode ticks feed the
-// window too — the band must track the volatility of the price the game
-// actually resolves on, whatever source that is (live Jupiter, CoinGecko
-// fallback, or demo). The band is a volatility read, not a price read,
-// so a provider switch inside the trailing window is fine.
-
-/** Factor × trailing median |30s move|. Measured centre (see header). */
-export const ADAPTIVE_FACTOR = 1.0;
-/** Fixed band when there is not enough trailing history (≥10 windows required). */
-export const DEFAULT_BAND_PCT = 0.12;
-/** The band never goes narrower than this (a dead-calm feed cannot make Guard free). */
-export const BAND_MIN_PCT = 0.05;
-/** The band never goes wider than this (a crash cannot make Guard a certainty). */
-export const BAND_MAX_PCT = 0.30;
-/** Trailing history window for the adaptive band. */
-export const BAND_TRAIL_MS = 5 * 60 * 1000;
-/** Minimum completed 30s windows in the trailing window, else the default. */
-export const BAND_MIN_WINDOWS = 10;
-/** One round's length — the window the band is calibrated on. */
-export const BAND_WINDOW_MS = 30_000;
-
-/** One-word volatility read of the band, for the Guard button (§3).
-    Thresholds are grounded in the pooled measurement (3 Dec 2026):
-    calm-run median 0.080% → below that is genuinely quiet; pooled
-    median 0.124% sits in steady; volatile-run median 0.160% sits in
-    lively; ≥0.20% is above the p90 (0.192%) — genuinely hot. */
-export function volatilityLabel(bandPct: number): "calm" | "steady" | "lively" | "wild" {
-  if (bandPct < 0.08) return "calm";
-  if (bandPct < 0.16) return "steady";
-  if (bandPct < 0.2) return "lively";
-  return "wild";
-}
-
-export interface AdaptiveBand {
-  /** Band in %, rounded to 0.01% steps, clamped [0.05, 0.30]. */
-  pct: number;
-  /** Completed trailing 30s windows scored (0 when the default fired). */
-  windows: number;
-  /** Raw trailing median |30s move| in %, null when the default fired. */
-  median: number | null;
-  /** True when ≥10 windows of history; false = fixed ±0.12% default. */
-  adaptive: boolean;
-}
-
-/**
- * Adaptive Guard band from a tick history (pure, unit-testable).
- * `nowMs` defaults to Date.now() — pass it explicitly in tests.
- * Window construction mirrors verify/jupiter-pool-analysis.mjs:
- * every tick in the last 5 min is a window start; its end is the first
- * tick at/after start+30s; a window counts only if both endpoints exist
- * (end at least start+30s−POLL_MS, so a trailing partial window is
- * dropped, not scored on a short span).
- */
-export function computeAdaptiveBand(ticks: RoundTick[], nowMs: number = Date.now()): AdaptiveBand {
-  const good = ticks
-    .filter((t) => typeof t.price === "number" && Number.isFinite(t.price))
-    .slice()
-    .sort((a, b) => a.t - b.t);
-  const cutoff = nowMs - BAND_TRAIL_MS;
-  const moves: number[] = [];
-  for (let i = 0; i < good.length; i++) {
-    const start = good[i];
-    if (start.t < cutoff) continue;
-    if (start.t >= nowMs) continue; // no lookahead: window starts at/after nowMs are in the future
-    const end = good.find((t) => t.t >= start.t + BAND_WINDOW_MS);
-    if (!end) continue; // no tick 30s after the start yet — incomplete window
-    if (end.t > nowMs) continue; // end tick has not arrived by nowMs — window not yet complete, no lookahead
-    if (end.t - start.t < BAND_WINDOW_MS - POLL_MS) continue;
-    moves.push(Math.abs(pctChange(start.price, end.price)));
-  }
-  if (moves.length < BAND_MIN_WINDOWS) {
-    return { pct: DEFAULT_BAND_PCT, windows: moves.length, median: null, adaptive: false };
-  }
-  const sorted = moves.slice().sort((a, b) => a - b);
-  // Same median as the pool script: sorted[floor(n * 0.5)].
-  const median = sorted[Math.floor(sorted.length * 0.5)];
-  const raw = ADAPTIVE_FACTOR * median;
-  const rounded = Math.round(raw * 100) / 100; // 0.01% steps
-  const pct = Math.min(BAND_MAX_PCT, Math.max(BAND_MIN_PCT, rounded));
-  return { pct, windows: moves.length, median, adaptive: true };
-}
+// RETIRED 4 Dec 2026 (Phase 6 Revised, Maxwell's call): the third move
+// and its adaptive range system are gone with it. There is no range any
+// more — resolveOutcome is a plain comparison of the final price against
+// the round-start price (end higher = Long wins, end lower = Short wins,
+// end equal = draw). The range helpers and the trailing tick history
+// were deleted with it; the measurement logs stay in verify/ as history
+// (jupiter-long-analysis.log, adaptive-backtest.log), not as live code.
+// Full retired history: SPEC.md §3.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createDemoFeed, type DemoFeed } from "./demo-feed";
@@ -133,40 +43,26 @@ export function providerOf(source: PriceSource): "jupiter" | "coingecko" | "demo
   return "demo";
 }
 
-export interface RangeBand {
-  low: number;
-  high: number;
-}
-
-/** ±bandPct band around the round-start price, rounded to cents, half-up.
-    bandPct is the round's FROZEN band (adaptive, or the ±0.12% default) —
-    never a global constant. */
-export function rangeBand(startPrice: number, bandPct: number): RangeBand {
-  const round2 = (n: number) => Math.round(n * 100) / 100;
-  const f = bandPct / 100;
-  return { low: round2(startPrice * (1 - f)), high: round2(startPrice * (1 + f)) };
-}
-
 export function pctChange(startPrice: number, finalPrice: number): number {
   return ((finalPrice - startPrice) / startPrice) * 100;
 }
 
 /**
- * Resolution math (§4). bandPct is the round's FROZEN band — the caller
- * (duel.ts) passes the band computed once at round start, so a band that
- * moves between rounds can never change a round already in play.
- * Edge: exactly ±bandPct counts as inside the range (inclusive band).
- * A 1e-9 epsilon keeps the boundary exact despite floating-point noise
- * (e.g. 100.05 is not exactly representable).
+ * Resolution math (§4, Phase 6 Revised — two moves, no range).
+ * Final price above the round-start price → Long wins.
+ * Final price below it → Short wins.
+ * Final price exactly equal → draw (no damage either way).
+ * Exact comparison: the prices are the real fetched values, and a flat
+ * round is a real outcome (common on a slow feed — see spec §3 note on
+ * the flat-window floor), not a rounding artefact to paper over.
  */
 export function resolveOutcome(
   startPrice: number,
   finalPrice: number,
-  bandPct: number,
-): "high" | "guard" | "low" {
-  const pct = pctChange(startPrice, finalPrice);
-  if (Math.abs(pct) <= bandPct + 1e-9) return "guard";
-  return pct > bandPct ? "high" : "low";
+): "long" | "short" | "draw" {
+  if (finalPrice > startPrice) return "long";
+  if (finalPrice < startPrice) return "short";
+  return "draw";
 }
 
 export function formatPrice(price: number): string {
@@ -203,16 +99,6 @@ export interface PriceFeedState {
   failures: number;
   /** Ticks that actually arrived (live or demo), newest last, capped. */
   ticks: RoundTick[];
-  /**
-   * Rolling tick history for the adaptive Guard band — the last ~6 min
-   * of ticks, newest last, across round boundaries. This is what
-   * computeAdaptiveBand reads: the band needs the last 5 min, and a
-   * round is only 30s, so the history MUST survive round starts.
-   * resetTicks() clears `ticks` (the per-round price line) but never
-   * this — clearing it would leave every round with no history and the
-   * band would sit on the ±0.12% default forever.
-   */
-  bandTicks: RoundTick[];
   /** Clear the round's ticks — the duel hook calls this at each round start. */
   resetTicks: () => void;
   /** Force the next poll right now (used at resolve time). */
@@ -224,9 +110,6 @@ export const POLL_MS = 2000;
 /** A live feed with no fresh tick for longer than this is stalled. */
 export const STALL_MS = 10000;
 const MAX_TICKS = 240;
-/** Band history: keep the trailing window (5 min) plus 1 min of margin. */
-const BAND_HISTORY_MS = BAND_TRAIL_MS + 60_000;
-const MAX_BAND_TICKS = 240;
 
 /** Direct (browser-side) price endpoints — used only when /api/price is absent. */
 const JUPITER_DIRECT_URL =
@@ -312,7 +195,6 @@ export function usePriceFeed(): PriceFeedState {
   const [direct, setDirect] = useState(false);
   const [failures, setFailures] = useState(0);
   const [ticks, setTicks] = useState<RoundTick[]>([]);
-  const [bandTicks, setBandTicks] = useState<RoundTick[]>([]);
   const [nowMs, setNowMs] = useState(0);
   const demoRef = useRef<DemoFeed | null>(null);
   const demoModeRef = useRef(false);
@@ -331,13 +213,6 @@ export function usePriceFeed(): PriceFeedState {
     lastTickAtRef.current = now;
     const tick: RoundTick = { t: now, price: p, source: src };
     setTicks((prev) => [...prev.slice(-(MAX_TICKS - 1)), tick]);
-    // Band history: same tick, kept across rounds, pruned to ~6 min.
-    // Demo ticks land here too — the band tracks the price the game
-    // actually resolves on (see the header note on computeAdaptiveBand).
-    setBandTicks((prev) => {
-      const kept = prev.filter((t) => t.t >= now - BAND_HISTORY_MS);
-      return [...kept.slice(-(MAX_BAND_TICKS - 1)), tick];
-    });
   }, []);
 
   const acceptLiveTick = useCallback(
@@ -513,5 +388,5 @@ export function usePriceFeed(): PriceFeedState {
 
   const resetTicks = useCallback(() => setTicks([]), []);
 
-  return { price, at, source, direct, demo, stalled, ageMs, failures, ticks, bandTicks, resetTicks, refresh: pollOnce };
+  return { price, at, source, direct, demo, stalled, ageMs, failures, ticks, resetTicks, refresh: pollOnce };
 }

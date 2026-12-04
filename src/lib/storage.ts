@@ -32,7 +32,7 @@ export interface HistoryEntry {
   choice: Move | "none";
   outcome: DuelOutcome;
   stake: number;
-  /** Damage dealt minus life lost, signed (e.g. +50 win, −100 loss, 0 no-play). */
+  /** Damage dealt minus life lost, signed (e.g. +50 win, −100 loss, 0 draw). */
   pointsChange: number;
   balanceAfter: number;
   opponentLifeAfter: number;
@@ -40,8 +40,6 @@ export interface HistoryEntry {
   startPrice: number;
   finalPrice: number;
   at: string;
-  /** The round's frozen Guard band in % (§3, adaptive) — the band the round resolved on. */
-  bandPct?: number;
   /** True when the round finished on a different provider than it started on (§4.2c). */
   finishedOnFallback?: boolean;
 }
@@ -120,7 +118,32 @@ export function loadState(): SavedState {
     const raw = localStorage.getItem(KEYS.history);
     if (raw) {
       const parsed: unknown = JSON.parse(raw);
-      if (Array.isArray(parsed)) state.history = parsed.slice(0, MAX_HISTORY) as HistoryEntry[];
+      if (Array.isArray(parsed)) {
+        // Rebuild from the known fields only. Retired 4 Dec 2026
+        // (Phase 6 Revised): history no longer stores a per-round
+        // range value, so anything else a pre-rewrite save carried is
+        // dropped here instead of being persisted back to storage.
+        state.history = parsed.slice(0, MAX_HISTORY).map((e) => {
+          const r = e as HistoryEntry;
+          const entry: HistoryEntry = {
+            round: r.round,
+            choice: r.choice,
+            outcome: r.outcome,
+            stake: r.stake,
+            pointsChange: r.pointsChange,
+            balanceAfter: r.balanceAfter,
+            opponentLifeAfter: r.opponentLifeAfter,
+            duel: r.duel,
+            startPrice: r.startPrice,
+            finalPrice: r.finalPrice,
+            at: r.at,
+          };
+          if (r.finishedOnFallback !== undefined) {
+            entry.finishedOnFallback = r.finishedOnFallback;
+          }
+          return entry;
+        });
+      }
     }
   } catch {
     state.history = [];

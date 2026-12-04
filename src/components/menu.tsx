@@ -132,27 +132,26 @@ export default function Menu({ game, onPlay }: { game: DuelGame; onPlay: () => v
         </h2>
         <div className="paper-panel mt-2 space-y-2.5 rounded-[2px] px-3 py-3 text-[14px] leading-snug">
           <p>
-            <span className="font-black">Strike High 斬上</span> — you think SOL
-            is going up.
+            <span className="font-black">Long 斬上</span> — you think SOL is
+            going up.
           </p>
           <p>
-            <span className="font-black">Guard 守</span> — you think SOL stays
-            almost still, inside the round&rsquo;s Guard band. The band follows
-            the market (usually about ±0.10–0.15%), so read it fresh every
-            round — it&rsquo;s on the Guard button. Guard hits only half as hard.
-          </p>
-          <p>
-            <span className="font-black">Strike Low 斬下</span> — you think SOL
-            is going down.
+            <span className="font-black">Short 斬下</span> — you think SOL is
+            going down.
           </p>
           <p>
             One round lasts 30 seconds. Pick before the last 5 — then your move
             is locked in.
           </p>
           <p>
-            <span className="font-black">Your life IS your points.</span> A right
-            call slashes him; a wrong call costs you your stake. Drain his life
-            to zero and you win the duel — +100 life, fresh opponent.
+            <span className="font-black">Your life IS your points.</span>{" "}
+            Right call: he loses your stake. Wrong call: you lose your stake.
+            Drain his life to zero and you win the duel — +100 life, fresh
+            opponent.
+          </p>
+          <p>
+            If the price ends flat, or you pick nothing — it&rsquo;s a draw. No
+            damage either way.
           </p>
           <p>
             Lose all your life and you start again at 1,000. You are never

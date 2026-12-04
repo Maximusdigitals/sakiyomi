@@ -92,14 +92,17 @@ export const easeInOut = (x: number) =>
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** Idle breathing: torso vertical scale at time t (seconds). Must differ
-    across the ~2.4s cycle — the live check samples two cycle points. */
+    across the ~2.4s cycle — the live check samples two cycle points.
+    PHASE 6: amp 0.022 -> 0.03 — the idle must read at a glance on a
+    phone within 1s of the duel opening, not just on a sampled diff. */
 export function idleTorsoScaleY(t: number, phase: number, amp: number): number {
-  return 1 + 0.022 * Math.sin(t * 2.1 + phase) * amp;
+  return 1 + 0.03 * Math.sin(t * 2.1 + phase) * amp;
 }
 
-/** Idle weight shift: lateral group offset at time t. */
+/** Idle weight shift: lateral group offset at time t.
+    PHASE 6: 0.035 -> 0.05 — the sway must be visible, not just measurable. */
 export function idleSwayX(t: number, phase: number, amp: number): number {
-  return 0.035 * Math.sin(t * 0.55 + phase) * amp;
+  return 0.05 * Math.sin(t * 0.55 + phase) * amp;
 }
 
 /** Idle katana sway (pivot rotation.z) at time t. Ready pose is -0.55:
@@ -310,4 +313,315 @@ export function clashPose(p: number): ClashPose {
   const burst = Math.exp(-Math.pow((pc - 0.5) / 0.09, 2));
   const shake = pc > 0.45 && pc < 0.65 ? 0.03 : 0;
   return { stepBack, katanaRotX, katanaRotZ, burst, shake };
+}
+
+// ---------------------------------------------------------------------------
+// PHASE 6 — fluid combat: the five-beat exchange.
+// ---------------------------------------------------------------------------
+// The old variantPose timeline (windup -> slash -> recover in ~1.2-1.6s)
+// played too fast to read as a fight: the strike landed before the eye
+// found the blade, and the defender never got a block up. Phase 6 plays
+// every variant as a READABLE fight in five beats, inside RESULT_MS 6000:
+//
+//   charge   — attacker visibly raises the katana and HOLDS a beat (the
+//              strike is telegraphed); defender settles into block-ready.
+//   strike   — the fast slash itself: BIG lunge in, arc ramps up, camera
+//              pushes. Slow-mo (0.5x) lives here for crits / slow-mo
+//              variants only, so the wall-clock stretch is bounded.
+//   defend   — the defender raises the blade HORIZONTAL across the body
+//              (a real block pose) and the blades meet; arc fades.
+//   struggle — blades LOCKED: both fighters strain, blades tremble, sparks
+//              burst at the contact point, small camera shake. The hold
+//              is what makes it a fight instead of a single swing.
+//   resolve  — the block breaks: the victim flinches + takes knockback
+//              (win/lose) or both step back from the bind (draw); the
+//              attacker recovers to ready.
+//
+// Beat lengths vary per variant (arc sets the charge, footwork sets the
+// struggle) so the 15 still feel different; every total is 3.25-4.1s of
+// exchange time, and even with the strike-beat slow-mo the wall clock
+// stays under ~4.7s — inside RESULT_MS 6000 with >1.3s of margin.
+// variantPose / clashPose above are UNTOUCHED (PaintedScene + unit tests
+// still use them); the hybrid scene drives exchangePose instead.
+
+export type ExchangeBeatName = "charge" | "strike" | "defend" | "struggle" | "resolve";
+
+export interface ExchangeBeats {
+  chargeMs: number;
+  strikeMs: number;
+  defendMs: number;
+  struggleMs: number;
+  resolveMs: number;
+  /** Exchange-time total (before any strike-beat slow-mo stretch). */
+  totalMs: number;
+  /** Exchange-time ms at which the hit lands (end of the struggle). */
+  hitMs: number;
+}
+
+const CHARGE_MS: Record<ArcType, number> = {
+  overhead: 1300,
+  rising: 1200,
+  diagonal: 1100,
+  horizontal: 1000,
+  thrust: 800,
+};
+const STRUGGLE_MS: Record<Footwork, number> = {
+  plant: 1200,
+  spin: 1100,
+  lunge: 1000,
+  sidestep: 950,
+  retreat: 900,
+};
+
+export function variantBeats(v: CombatVariant): ExchangeBeats {
+  const chargeMs = CHARGE_MS[v.arc];
+  const strikeMs = v.arc === "thrust" ? 450 : 500;
+  const defendMs = v.arc === "thrust" ? 500 : 600;
+  const struggleMs = STRUGGLE_MS[v.footwork];
+  const resolveMs = 600;
+  const totalMs = chargeMs + strikeMs + defendMs + struggleMs + resolveMs;
+  return {
+    chargeMs,
+    strikeMs,
+    defendMs,
+    struggleMs,
+    resolveMs,
+    totalMs,
+    hitMs: chargeMs + strikeMs + defendMs + struggleMs,
+  };
+}
+
+/** Which beat `tMs` (exchange time) falls in, and progress within it. */
+export function beatAt(
+  v: CombatVariant,
+  tMs: number,
+): { beat: ExchangeBeatName; beatT: number; beatStartMs: number; beatEndMs: number } {
+  const b = variantBeats(v);
+  const t = Math.max(0, tMs);
+  const bounds: [ExchangeBeatName, number][] = [
+    ["charge", b.chargeMs],
+    ["strike", b.strikeMs],
+    ["defend", b.defendMs],
+    ["struggle", b.struggleMs],
+    ["resolve", b.resolveMs],
+  ];
+  let start = 0;
+  for (const [beat, len] of bounds) {
+    if (t < start + len || beat === "resolve") {
+      return {
+        beat,
+        beatT: clamp01((t - start) / len),
+        beatStartMs: start,
+        beatEndMs: start + len,
+      };
+    }
+    start += len;
+  }
+  return { beat: "resolve", beatT: 1, beatStartMs: start, beatEndMs: start + b.resolveMs };
+}
+
+/** Block-ready katana (defender, charge/strike beats): blade lifted to
+    centre, point up, ready to come across. */
+const BLOCK_READY: [number, number] = [-0.9, -0.95];
+/** Block katana (defender, defend/struggle beats): blade held HORIZONTAL
+    across the body — the block. Must read as "held the line", not a swing. */
+const BLOCK_POSE: [number, number] = [-0.15, 1.35];
+
+export interface ExchangePose extends VariantPose {
+  beat: ExchangeBeatName;
+  /** 0..1 progress within the current beat. */
+  beatT: number;
+  /** Exchange-time ms (input, clamped). */
+  tMs: number;
+  /** 0..1 charge-up intensity (1 once the blade is raised + held). */
+  charge: number;
+  /** 0..1 defender block pose (1 = blade fully across the body). */
+  blockAmt: number;
+  /** 0..1 blades-locked struggle (1 = full bind + tremble + sparks). */
+  clashAmt: number;
+  /** Defender's katana rotation during this beat. */
+  blockKatanaRotX: number;
+  blockKatanaRotZ: number;
+  /** Exchange-time ms at which the hit lands. */
+  hitAt: number;
+  /** Exchange-time total for this variant. */
+  totalMs: number;
+}
+
+export function exchangePose(v: CombatVariant, tMs: number): ExchangePose {
+  const b = variantBeats(v);
+  const t = Math.max(0, Math.min(tMs, b.totalMs));
+  const { beat, beatT } = beatAt(v, t);
+  const keys: Record<ArcType, { w: [number, number]; s: [number, number] }> = {
+    overhead: { w: [-0.9, -1.7], s: [0.15, 1.5] },
+    horizontal: { w: [-0.15, -1.9], s: [-0.1, 1.3] },
+    diagonal: { w: [-0.95, -1.3], s: [0.45, 1.35] },
+    thrust: { w: [-1.45, -0.1], s: [-1.55, 0.05] },
+    rising: { w: [0.25, 1.3], s: [-0.7, -1.5] },
+  };
+  const k = keys[v.arc];
+  const isDraw = v.outcome === "draw";
+
+  // --- attacker katana / charge / lunge / arc per beat ---
+  let katanaRotX = READY.rotX;
+  let katanaRotZ = READY.rotZ;
+  let charge = 0;
+  let lunge = 0;
+  let stepX = 0;
+  let stepBack = 0;
+  let spinY = 0;
+  let crouch = 0;
+  let torsoTwist = 0;
+  let arcOpacity = 0;
+  let arcScale = 0.8;
+  let camPush = 0;
+  let camShiftX = 0;
+  let shake = 0;
+  let blockAmt = 0;
+  let clashAmt = 0;
+  let blockKatanaRotX = BLOCK_READY[0];
+  let blockKatanaRotZ = BLOCK_READY[1];
+
+  // Tremble: small high-frequency shake on the held blade so the charge
+  // and the struggle read as strain, not a frozen pose. ~4-6 Hz: fast
+  // enough to read as strain, slow enough not to alias at 60fps.
+  const tremble = (amp: number, hz: number) =>
+    amp * Math.sin(t * 0.012 * hz + v.id.length);
+
+  if (beat === "charge") {
+    // Raise the blade over the first 55% of the charge, then HOLD it —
+    // the telegraph. The hold is the beat Maxwell asked for.
+    const raise = easeOut(clamp01(beatT / 0.55));
+    katanaRotX = lerp(READY.rotX, k.w[0], raise);
+    katanaRotZ = lerp(READY.rotZ, k.w[1], raise);
+    charge = raise;
+    if (beatT > 0.55) {
+      katanaRotZ += tremble(0.035, 3.2);
+      katanaRotX += tremble(0.02, 2.7);
+    }
+    // Coil: slight crouch + a half-step back, then stillness.
+    crouch = 0.1 * Math.sin(clamp01(beatT / 0.5) * Math.PI);
+    stepBack = 0.06 * Math.sin(clamp01(beatT / 0.5) * Math.PI);
+    torsoTwist = -0.35 * raise;
+    camPush = 0.25 * raise;
+    blockAmt = 0.4 * raise;
+    blockKatanaRotX = lerp(READY.rotX, BLOCK_READY[0], raise);
+    blockKatanaRotZ = lerp(READY.rotZ, BLOCK_READY[1], raise);
+    if (v.footwork === "plant") crouch = Math.max(crouch, 0.12 * raise);
+    if (v.footwork === "retreat") stepBack = Math.max(stepBack, 0.4 * raise);
+  } else if (beat === "strike") {
+    // The slash itself: fast, committed. Lunge peaks here; arc ramps.
+    const s = easeIn(beatT);
+    katanaRotX = lerp(k.w[0], k.s[0], s);
+    katanaRotZ = lerp(k.w[1], k.s[1], s);
+    charge = 1;
+    lunge = isDraw ? 0.5 * s : s;
+    torsoTwist = lerp(-0.35, 0.3, s);
+    arcOpacity = 0.95 * Math.sin(clamp01(beatT / 0.85) * Math.PI * 0.5);
+    arcScale = 0.8 + 0.3 * s;
+    camPush = 0.25 + 0.6 * s;
+    if (v.camera === "angle-shift") camShiftX = 0.55 * Math.sin(s * Math.PI);
+    if (v.footwork === "sidestep") stepX = 0.45 * Math.sin(s * Math.PI);
+    if (v.footwork === "spin") spinY = Math.PI * 2 * easeInOut(s);
+    if (v.footwork === "plant") crouch = 0.18 * Math.sin(s * Math.PI);
+    if (v.footwork === "retreat") stepBack = 0.4 * (1 - s);
+    blockAmt = 0.4 + 0.6 * s;
+    blockKatanaRotX = lerp(BLOCK_READY[0], BLOCK_POSE[0], s);
+    blockKatanaRotZ = lerp(BLOCK_READY[1], BLOCK_POSE[1], s);
+  } else if (beat === "defend") {
+    // Blades meet: attacker holds the slash-end key, defender's blade is
+    // fully across the body. The arc has done its job and fades.
+    katanaRotX = k.s[0];
+    katanaRotZ = k.s[1];
+    charge = 1;
+    lunge = isDraw ? 0.5 : 0.9;
+    torsoTwist = 0.3 * (1 - beatT * 0.3);
+    arcOpacity = 0.35 * (1 - beatT);
+    arcScale = 1.1;
+    camPush = 0.85 - 0.15 * beatT;
+    blockAmt = 1;
+    blockKatanaRotX = BLOCK_POSE[0];
+    blockKatanaRotZ = BLOCK_POSE[1];
+    if (v.footwork === "sidestep") stepX = 0.45 * (1 - beatT * 0.4);
+    if (v.footwork === "plant") crouch = 0.18 * (1 - beatT * 0.3);
+  } else if (beat === "struggle") {
+    // Blades LOCKED: both strain. Blades tremble, bodies lean in with a
+    // slow push-pulse, sparks + small shake. Nothing here is a still.
+    katanaRotX = k.s[0] + tremble(0.05, 5.1);
+    katanaRotZ = k.s[1] + tremble(0.045, 4.3);
+    charge = 1;
+    clashAmt = Math.min(1, beatT / 0.25);
+    lunge = (isDraw ? 0.5 : 0.9) + 0.05 * Math.sin(beatT * Math.PI * 2.5);
+    torsoTwist = 0.2 + 0.08 * Math.sin(beatT * Math.PI * 3);
+    arcOpacity = 0;
+    camPush = 0.7;
+    shake = 0.02 * clashAmt;
+    blockAmt = 1;
+    blockKatanaRotX = BLOCK_POSE[0] + tremble(0.05, 4.7);
+    blockKatanaRotZ = BLOCK_POSE[1] + tremble(0.04, 5.3);
+    if (v.footwork === "plant") crouch = 0.14;
+    if (v.footwork === "sidestep") stepX = 0.3;
+  } else {
+    // resolve: the block breaks (win/lose — the scene fires flinch +
+    // knockback at hitMs) or both step back from the bind (draw).
+    // Attacker recovers to ready; lunge unwinds.
+    const r = easeOut(beatT);
+    katanaRotX = lerp(k.s[0], READY.rotX, r);
+    katanaRotZ = lerp(k.s[1], READY.rotZ, r);
+    charge = 1 - r;
+    lunge = (isDraw ? 0.5 : 0.9) * (1 - r);
+    stepBack = isDraw ? 0.3 * r : 0;
+    torsoTwist = 0.2 * (1 - r);
+    arcOpacity = 0;
+    camPush = 0.7 * (1 - r);
+    blockAmt = 1 - r;
+    blockKatanaRotX = lerp(BLOCK_POSE[0], READY.rotX, r);
+    blockKatanaRotZ = lerp(BLOCK_POSE[1], READY.rotZ, r);
+    if (v.footwork === "plant") crouch = 0.14 * (1 - r);
+    if (v.footwork === "sidestep") stepX = 0.3 * (1 - r);
+  }
+
+  // Camera shake variants add their shake through the strike window.
+  if (v.camera === "shake" && (beat === "strike" || beat === "defend")) {
+    shake = Math.max(shake, 0.05);
+  }
+
+  const arcBase: Record<EffectType, number> = {
+    trail: 0.95,
+    flash: 0.7,
+    particles: 0.6,
+    "impact-frame": 0.9,
+    ring: 0.6,
+  };
+  // Arc visibility is the beat ramp above, scaled by the variant's
+  // effect strength (a ring variant's arc is dimmer than a trail's).
+  arcOpacity = arcOpacity * arcBase[v.effect];
+
+  return {
+    katanaRotX,
+    katanaRotZ,
+    lunge,
+    torsoTwist,
+    stepX,
+    stepBack,
+    spinY,
+    crouch,
+    camPush,
+    camShiftX,
+    shake,
+    slowmo: beat === "strike",
+    arcOpacity: Math.max(0, Math.min(1, arcOpacity)),
+    arcRot: arcRotation(v.arc),
+    arcScale,
+    beat,
+    beatT,
+    tMs: t,
+    charge,
+    blockAmt,
+    clashAmt,
+    blockKatanaRotX,
+    blockKatanaRotZ,
+    hitAt: b.hitMs,
+    totalMs: b.totalMs,
+  };
 }

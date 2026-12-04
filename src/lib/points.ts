@@ -1,14 +1,21 @@
 // Sakiyomi Perps — duel math. Pure functions, no React, no I/O.
-// Spec §2. Worked examples in §2.6 are the test cases
+// Spec §2 (Phase 6 Revised, 4 Dec 2026: TWO MOVES ONLY — Long / Short).
+// Worked examples in §2.6 are the test cases
 // (see verify/duel-math.test.cjs).
 //
 // The one deliberate change from the river math: a correct call does NOT
 // add life to you. Your life is unchanged on a win — the reward is damage
 // to the opponent. Life comes back only through the duel-win bonus (§2.4).
+//
+// RETIRED 4 Dec 2026 (Phase 6 Revised, Maxwell's call): the third move
+// and its adaptive range system are gone. There is no half-damage rule
+// any more — a correct call deals the FULL stake as damage, a wrong call
+// costs the FULL stake from your life, and a flat price (or no pick) is
+// a draw with no damage either way. Full retired history: SPEC.md §3.
 
-export type Move = "high" | "guard" | "low";
-export type Winner = "high" | "guard" | "low";
-export type DuelOutcome = "win" | "loss" | "no-play";
+export type Move = "long" | "short";
+export type Winner = "long" | "short" | "draw";
+export type DuelOutcome = "win" | "loss" | "draw";
 
 export const STARTING_LIFE = 1000;
 export const LIFE_CAP = 1000;
@@ -16,22 +23,26 @@ export const OPPONENT_LIFE = 500;
 export const STAKES = [10, 50, 100] as const;
 export const DEFAULT_STAKE = 50;
 
-/** Decide win/loss/no-play from the player's move vs the winning move. */
+/**
+ * Decide win/loss/draw from the player's move vs the winning move.
+ * No pick ("none") is a draw — both step back, blades clash, no damage.
+ * A flat round (winner "draw") is a draw no matter what was picked.
+ */
 export function resolveChoice(choice: Move | "none", winner: Winner): DuelOutcome {
-  if (choice === "none") return "no-play";
+  if (choice === "none") return "draw";
+  if (winner === "draw") return "draw";
   return choice === winner ? "win" : "loss";
 }
 
 /**
  * Damage dealt to the opponent for a correct call.
- * Correct strike (high/low) → full stake. Correct Guard → half stake
- * (5 / 25 / 50 for the 10 / 50 / 100 stakes — always whole, no rounding).
+ * Correct call (Long or Short) → the FULL stake. There is no half-damage
+ * rule any more (that was the third move's — retired 4 Dec 2026).
  * Wrong → 0 damage to the opponent (you lose the stake from your own life
- * instead — see applyDuelRound).
+ * instead — see applyDuelRound). A draw round deals 0.
  */
 export function damageFor(choice: Move, winner: Winner, stake: number): number {
   if (choice !== winner) return 0;
-  if (choice === "guard") return Math.round(stake / 2);
   return stake;
 }
 
@@ -39,17 +50,18 @@ export interface DuelRoundCalc {
   yourLife: number;
   oppLife: number;
   outcome: DuelOutcome;
-  /** Damage dealt to the opponent this round (0 on a loss / no-play). */
+  /** Damage dealt to the opponent this round (0 on a loss / draw). */
   damage: number;
-  /** Life you lost this round (0 on a win / no-play). */
+  /** Life you lost this round (0 on a win / draw). */
   lifeLost: number;
 }
 
 /**
  * Apply one round's result to both life bars.
- * win: opponent − damage, your life UNCHANGED (no healing on a win).
- * loss: your life − stake, opponent unchanged.
- * no-play: nothing changes either way.
+ * win: opponent − damage (full stake), your life UNCHANGED (no healing
+ * on a win).
+ * loss: your life − stake (full stake), opponent unchanged.
+ * draw (flat price, or no pick): nothing changes either way.
  */
 export function applyDuelRound(
   yourLife: number,
@@ -59,7 +71,7 @@ export function applyDuelRound(
   winner: Winner,
 ): DuelRoundCalc {
   const outcome = resolveChoice(choice, winner);
-  if (outcome === "no-play") {
+  if (outcome === "draw") {
     return { yourLife, oppLife, outcome, damage: 0, lifeLost: 0 };
   }
   if (outcome === "win") {
@@ -81,7 +93,7 @@ export interface StreakCalc {
 }
 
 /**
- * Win +1, loss reset to 0, no-play unchanged. Best never decreases.
+ * Win +1, loss reset to 0, draw unchanged. Best never decreases.
  * A duel win adds +1 to the SAME streak — call this a second time with
  * "win" when the opponent hits 0 (see duel.ts).
  */
@@ -90,7 +102,7 @@ export function applyStreak(
   bestStreak: number,
   outcome: DuelOutcome,
 ): StreakCalc {
-  if (outcome === "no-play") return { streak, bestStreak };
+  if (outcome === "draw") return { streak, bestStreak };
   if (outcome === "win") {
     const next = streak + 1;
     return { streak: next, bestStreak: Math.max(bestStreak, next) };

@@ -24,7 +24,21 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="h-full antialiased">
-      <body className="min-h-full">{children}</body>
+      <body className="min-h-full">
+        {/* Phase 6: apply the stored in-app motion choice to
+            <html data-motion> BEFORE first paint, so a stored "reduced"
+            never flashes full motion on reload. The motion hook in
+            src/lib/motion.ts re-asserts the same value on mount and owns
+            it afterwards; this script only covers the pre-hydration paint.
+            Default is "fluid" — the game moves. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              'try{document.documentElement.dataset.motion=localStorage.getItem("sakiyomi-motion")==="reduced"?"reduced":"fluid"}catch(e){document.documentElement.dataset.motion="fluid"}',
+          }}
+        />
+        {children}
+      </body>
     </html>
   );
 }

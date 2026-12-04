@@ -17,9 +17,9 @@ import {
 import { color, type as typeScale } from "../../lib/design-tokens";
 
 const TIPS = [
-  "Guard wins when SOL stays still — but it only deals half damage.",
+  "Long when SOL climbs. Short when it drops. Flat price — or no pick — is a draw.",
   "Your life is your points. A wrong call costs your stake.",
-  "Strike High when SOL climbs. Strike Low when it drops.",
+  "Right call: he loses your stake. Wrong call: you lose your stake.",
   "Win the duel by draining his life to zero.",
 ];
 

@@ -7,13 +7,14 @@
    The fresh-start note is dismissible and never blocks the next round. */
 
 import type { DuelGame } from "../lib/duel";
+import type { Winner } from "../lib/points";
 import { formatPrice } from "../lib/price";
 import { MOVE_NAMES } from "./hud";
 
-function winnerWords(winner: "high" | "guard" | "low"): string {
-  if (winner === "guard") return "inside the range";
-  if (winner === "high") return "above the range";
-  return "below the range";
+function winnerWords(winner: Winner): string {
+  if (winner === "long") return "up — above where it started";
+  if (winner === "short") return "down — below where it started";
+  return "flat — exactly where it started";
 }
 
 export default function ResultBanner({ game }: { game: DuelGame }) {
@@ -25,18 +26,17 @@ export default function ResultBanner({ game }: { game: DuelGame }) {
   let dmgLabel = "";
   if (showResult && r) {
     if (r.outcome === "win") {
-      headline =
-        r.choice === "guard"
-          ? `Guard held! −${r.damage} to him`
-          : `Critical hit! −${r.damage} to him`;
+      headline = `Critical hit! −${r.damage} to him`;
       dmg = r.damage;
       dmgLabel = `Damage to him: ${r.damage}`;
     } else if (r.outcome === "loss") {
       headline = `He got you — −${r.lifeLost} life`;
       dmg = r.lifeLost;
       dmgLabel = `Life lost: ${r.lifeLost}`;
-    } else {
+    } else if (r.choice === "none") {
       headline = "No move — no damage either way";
+    } else {
+      headline = "Draw — price ended flat, no damage either way";
     }
   }
 

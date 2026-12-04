@@ -1,6 +1,10 @@
 "use client";
 
 /* Sakiyomi Perps — duel scene (full build).
+   TRACK A (Phase 6 revised, 2026-12-04): FULLSCREEN — the scene fills
+   the entire 390x844 screen edge to edge as the background layer the
+   floating UI sits on. The camera is pulled back (z 5.4) for the tall
+   portrait aspect so the spread-out fighters never clip at the sides.
    CAMERA (Maxwell 11:31 WAT): third-person OVER-THE-SHOULDER — behind and
    slightly above the player's samurai, angled down from the top of his head.
    Player seen from the back, full form, katana in hand; enemy faces camera.
@@ -18,11 +22,13 @@
    scene plays the picked one parametrically. */
 
 import { useEffect, useRef } from "react";
+import { useReducedMotionPref } from "../lib/motion";
 import * as THREE from "three";
 import {
   pickVariant,
-  variantPose,
-  clashPose,
+  exchangePose,
+  variantBeats,
+  beatAt,
   idleTorsoScaleY,
   idleSwayX,
   idleKatanaRotZ,
@@ -30,7 +36,9 @@ import {
   clamp01,
   type CombatVariant,
   type ExchangeOutcome,
+  type ExchangeBeats,
 } from "../lib/combat-variants";
+import { arcBrushPaths, arcHex } from "../lib/painted-poses";
 
 export type { ExchangeOutcome };
 export interface ExchangeEvent {
@@ -127,6 +135,69 @@ function getSoftShadowTex(): THREE.CanvasTexture {
   g.fillRect(0, 0, 128, 128);
   softShadowTex = new THREE.CanvasTexture(c);
   return softShadowTex;
+}
+
+/**
+ * PHASE 6 (hybrid) — ink-wash texture, painted in code: mottled wash
+ * blotches, long brush streaks, paper speckles and a few metallic flecks
+ * (gold on the white kimono, Solana green on the purple). Original art,
+ * never the reference's pixels. Baked into the robe material's map so
+ * the low-poly figure reads as painted, not plastic. One canvas per
+ * fighter; zero per-frame cost.
+ */
+function inkWashTexture(p: {
+  base: string;
+  dark: string;
+  light: string;
+  fleck: string;
+}): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext("2d")!;
+  g.fillStyle = p.base;
+  g.fillRect(0, 0, 256, 256);
+  // wash blotches: soft radial blooms, alternating dark / light
+  for (let i = 0; i < 26; i++) {
+    const x = (i * 97) % 256;
+    const y = (i * 173) % 256;
+    const r = 18 + ((i * 53) % 60);
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, i % 3 === 0 ? p.light : p.dark);
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+    g.globalAlpha = 0.1 + (i % 5) * 0.02;
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+  }
+  // long brush streaks (vertical, low alpha — kimono fold direction)
+  for (let i = 0; i < 9; i++) {
+    const x = (i * 37) % 256;
+    g.strokeStyle = p.dark;
+    g.globalAlpha = 0.05 + (i % 3) * 0.02;
+    g.lineWidth = 3 + (i % 4) * 2;
+    g.beginPath();
+    g.moveTo(x, 0);
+    g.bezierCurveTo(x + 14, 90, x - 10, 170, x + 6, 256);
+    g.stroke();
+  }
+  g.globalAlpha = 1;
+  // speckles: paper grain + a metallic fleck every 9th dot
+  for (let i = 0; i < 420; i++) {
+    const x = (i * 41) % 256;
+    const y = (i * 113) % 256;
+    g.fillStyle = i % 9 === 0 ? p.fleck : p.dark;
+    g.globalAlpha = 0.05 + (((i * 7) % 10) / 10) * 0.08;
+    g.fillRect(x, y, 1 + (i % 2), 1 + ((i * 3) % 2));
+  }
+  g.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
 }
 
 function box(
@@ -231,7 +302,19 @@ function buildSamurai(p: Palette, isPlayer: boolean): Fighter {
   // metalness only — no new geometry here, no new per-frame work. (The
   // cloth-sheen idea was A/B'd out: it halved SwiftShader fps — see the
   // note where cloth() used to be. Smooth normals do the heavy lifting.)
-  const robeMat = track(std(p.robe, { rough: 0.72 }));
+  // PHASE 6: the robe wears the ink-wash map (colour baked into the
+  // texture; material colour stays white so the map shows true).
+  const robeMat = track(
+    new THREE.MeshStandardMaterial({
+      map: inkWashTexture(
+        isPlayer
+          ? { base: "#f7f3e8", dark: "rgba(26,23,18,0.4)", light: "rgba(255,255,255,0.55)", fleck: "rgba(201,162,39,0.65)" }
+          : { base: "#6d28b8", dark: "rgba(26,11,46,0.5)", light: "rgba(153,69,255,0.45)", fleck: "rgba(20,241,145,0.6)" },
+      ),
+      roughness: 0.72,
+      metalness: 0.08,
+    }),
+  );
   const darkMat = track(std(p.dark, { rough: 0.75 }));
   const accentMat = track(std(p.accent, { emissive: p.accent, ei: 0.35, rough: 0.5 }));
   const accent2Mat = track(std(p.accent2, { emissive: p.accent2, ei: 0.3, rough: 0.6 }));
@@ -443,8 +526,12 @@ function buildSamurai(p: Palette, isPlayer: boolean): Fighter {
 type ExchangeState = {
   event: ExchangeEvent;
   variant: CombatVariant;
-  prog: number; // 0..1
+  beats: ExchangeBeats;
+  /** Exchange-time ms into the five-beat timeline (charge->resolve). */
+  tMs: number;
   hitDone: boolean;
+  /** Sparks fired once at the start of the struggle beat. */
+  struggleDone: boolean;
   done: boolean;
 };
 
@@ -458,54 +545,77 @@ export default function DuelScene({
   onExchangeDone,
 }: DuelSceneProps) {
   const mountRef = useRef<HTMLDivElement>(null);
+  // PHASE 6: the ink-brush slash arc is an SVG overlay above the canvas
+  // (same tapered paths PaintedScene used), driven from the rAF loop —
+  // the 3D sector arc alone read as a flat fan; the brush arc reads as ink.
+  const arcSvgRef = useRef<SVGSVGElement>(null);
+  const arcMainRef = useRef<SVGPathElement>(null);
+  const arcDryRef = useRef<SVGPathElement>(null);
+  const arcGlowRef = useRef<SVGPathElement>(null);
+  const arenaSizeRef = useRef({ w: 390, h: 844 });
   const propsRef = useRef({ exchange, phase, playerLifePct, enemyLifePct, onExchangeDone });
   propsRef.current = { exchange, phase, playerLifePct, enemyLifePct, onExchangeDone };
+
+  // Phase 6: motion comes from the IN-APP choice (useReducedMotionPref),
+  // never from the OS prefers-reduced-motion query — the direct matchMedia
+  // read that used to live inside the effect below froze the 3D scene
+  // whenever the OS said reduce. The ref mirror keeps the live rAF loop
+  // reading the current choice without rebuilding the WebGL scene (the
+  // effect has empty deps), so a mid-session toggle takes effect at once.
+  const reducedMotionPref = useReducedMotionPref();
+  const reducedRef = useRef(reducedMotionPref);
+  reducedRef.current = reducedMotionPref;
 
   useEffect(() => {
     const mount = mountRef.current;
     if (!mount) return;
 
-    const reducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    // --- Scene: pale paper Japan, NOT dusk ---
-    // Phase 4 (Worker 3): the sky is a subtle vertical gradient instead of
-    // a flat cream — a 1x256 canvas texture used as the background costs
-    // one fullscreen-quad draw, zero triangles, and no per-frame work. The
-    // fog colour stays matched to the gradient's mid-tone so the horizon
-    // blends instead of cutting a line across the mountains.
+    // --- Scene: PHASE 6 hybrid — the painted arena IS the world ---
+    // The painted arena backdrop (public/painted/arena-backdrop.jpg — the
+    // same image Phase 5 used, enso ring / mountains / pagoda / torii /
+    // red sun, painted in the reference's ink-wash manner) hangs as a
+    // large cyclorama plane behind the 3D fighters. The 3D sky gradient,
+    // sun, cone mountains and far tree line are GONE: the painting
+    // already has all of them, and doubling them read as clutter. The
+    // renderer is transparent (alpha) so the same image, layered in CSS
+    // behind the canvas by HybridScene, shows through at the edges and
+    // covers a WebGL failure with painted arena instead of a black void.
+    // Fog stays, retinted to the painting's mid-tone, so the 3D ground
+    // edge hazes out instead of cutting a line across the painting.
     const scene = new THREE.Scene();
-    const skyCanvas = document.createElement("canvas");
-    skyCanvas.width = 2;
-    skyCanvas.height = 256;
-    const skyG = skyCanvas.getContext("2d")!;
-    const skyGrad = skyG.createLinearGradient(0, 0, 0, 256);
-    skyGrad.addColorStop(0, "#f8f0dd");
-    skyGrad.addColorStop(0.55, "#f2ecdd");
-    skyGrad.addColorStop(1, "#e6dabf");
-    skyG.fillStyle = skyGrad;
-    skyG.fillRect(0, 0, 2, 256);
-    const skyTex = new THREE.CanvasTexture(skyCanvas);
-    skyTex.colorSpace = THREE.SRGBColorSpace;
-    scene.background = skyTex;
-    // Phase-3 polish (item 7): fog pushed out (8→20) so the new distant
-    // mountains read as soft hazed layers instead of being swallowed.
-    // Phase 4: nudged a touch further (9→22) now the sky has depth.
-    scene.fog = new THREE.Fog(0xf2ecdd, 9, 22);
+    scene.background = null;
+    scene.fog = new THREE.Fog(0xe8dcc3, 10, 26);
+    const backdropTex = new THREE.TextureLoader().load(
+      "painted/arena-backdrop.jpg",
+      (t) => {
+        t.colorSpace = THREE.SRGBColorSpace;
+      },
+    );
+    const backdrop = new THREE.Mesh(
+      new THREE.PlaneGeometry(18, 17),
+      new THREE.MeshBasicMaterial({ map: backdropTex, fog: false }),
+    );
+    backdrop.position.set(0, 2.6, -9.5);
+    scene.add(backdrop);
 
     const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 60);
     // Pulled UP and BACK vs the prototype so the player's FULL form reads
     // (head to feet inside the arena zone above the button row) — and close
     // enough that the fighters fill the frame (no dead floor below them).
-    const CAM_BASE = new THREE.Vector3(0.3, 3.1, 4.6);
-    const CAM_PUSH = new THREE.Vector3(0.15, 2.8, 3.9);
-    const LOOK_BASE = new THREE.Vector3(-0.05, 1.02, -0.9);
+    const CAM_BASE = new THREE.Vector3(0.3, 3.5, 6.8);
+    const CAM_PUSH = new THREE.Vector3(0.15, 3.2, 5.9);
+    const LOOK_BASE = new THREE.Vector3(-0.05, 1.15, -0.9);
     camera.position.copy(CAM_BASE);
     camera.lookAt(LOOK_BASE);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setClearColor(0x000000, 0);
+    // PHASE 6: pixel ratio capped at 1.5 (SPEC §5.4 allows it "if the
+    // phone struggles") — on a dpr-3 iPhone this is ~44% fewer fragments
+    // than the old 2.0 cap, for a barely-visible softening of a stylised
+    // scene. The VM reports dpr 1, so VM numbers are unaffected.
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.setSize(mount.clientWidth, mount.clientHeight);
     renderer.shadowMap.enabled = false;
     mount.appendChild(renderer.domElement);
@@ -587,7 +697,7 @@ export default function DuelScene({
       return t;
     };
     const ground = new THREE.Mesh(
-      new THREE.CircleGeometry(9, 40),
+      new THREE.CircleGeometry(11, 40),
       new THREE.MeshStandardMaterial({ map: makeGroundTex(4, 4), color: 0xffffff, roughness: 0.95 }),
     );
     ground.rotation.x = -Math.PI / 2;
@@ -633,59 +743,9 @@ export default function DuelScene({
     // thin ground strips removed: they read as stray bars on the pale
     // floor. The blob shadows ground the fighters instead.
 
-    // --- Sun: VISIBLE this time (phase-3 polish, item 1). The old disc
-    // sat far right and low (4.6, 1.1, -7.5) — a near-invisible sliver at
-    // the frame edge, half-hidden behind the right tree. It now sits HIGH
-    // and in-frame (2.5, 3.0, -8), bigger (r 0.8), with a vermillion ring
-    // (ukiyo-e red sun) and a soft halo, clear of the enemy's head (he is
-    // at x 0.5) and above the tree line (tops ~2.6 at z -3.6).
-    const sunDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(0.8, 32),
-      new THREE.MeshBasicMaterial({ color: 0xfdf3d0, fog: false }),
-    );
-    sunDisc.position.set(2.5, 3.0, -8.0);
-    scene.add(sunDisc);
-    const sunRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.84, 0.94, 32),
-      new THREE.MeshBasicMaterial({ color: 0xc73e2c, transparent: true, opacity: 0.9, fog: false }),
-    );
-    sunRing.position.set(2.5, 3.0, -7.99);
-    scene.add(sunRing);
-    const sunHalo = new THREE.Mesh(
-      new THREE.CircleGeometry(1.9, 32),
-      new THREE.MeshBasicMaterial({ color: 0xf7e9b8, transparent: true, opacity: 0.18, fog: false }),
-    );
-    sunHalo.position.set(2.5, 3.0, -8.05);
-    scene.add(sunHalo);
 
-    // --- Distant scenery depth (phase-3 polish, item 7): hazed mountain
-    // layers, a far tree line, a mist bank, and a second smaller torii —
-    // so the backdrop reads as a place with depth, not a flat paper wall.
-    const mountainCols = [0xcac0a8, 0xbfb49c, 0xd2cbb6, 0xc4b99f];
-    const mountainDefs: [number, number, number, number][] = [
-      [-6.5, 3.2, 3.6, -10.5],
-      [-2.5, 4.0, 4.6, -11.5],
-      [2.0, 3.4, 3.2, -10.8],
-      [6.0, 3.8, 4.2, -11.0],
-    ];
-    mountainDefs.forEach(([mx, mr, mh, mz], i) => {
-      const mtn = new THREE.Mesh(
-        new THREE.ConeGeometry(mr, mh, 5),
-        new THREE.MeshStandardMaterial({ color: mountainCols[i], roughness: 1, flatShading: true }),
-      );
-      mtn.position.set(mx, mh / 2 - 0.1, mz);
-      mtn.rotation.y = i * 0.8;
-      scene.add(mtn);
-    });
-    // far tree line (small dark pines between the arena and the mountains)
-    const farTreeMat = new THREE.MeshStandardMaterial({ color: 0x6b6252, roughness: 1, flatShading: true });
-    for (let i = 0; i < 7; i++) {
-      const fx = -6 + i * 2 + ((i * 37) % 10) / 10;
-      const fh = 0.9 + ((i * 23) % 10) / 10 * 0.5;
-      const ft = new THREE.Mesh(new THREE.ConeGeometry(0.35, fh, 5), farTreeMat);
-      ft.position.set(fx, fh / 2, -7.6 - ((i * 17) % 10) / 10 * 0.9);
-      scene.add(ft);
-    }
+
+
     // mist bank: a low vertical haze plane behind the enemy, in front of
     // the mountains — softens the mountain bases.
     const mist = new THREE.Mesh(
@@ -717,10 +777,6 @@ export default function DuelScene({
     const torii = makeTorii(1);
     torii.position.set(0.4, 0, -5.4);
     scene.add(torii);
-    // second, smaller torii far to the left — depth cue (phase-3, item 7)
-    const toriiFar = makeTorii(0.45);
-    toriiFar.position.set(-4.6, 0, -7.0);
-    scene.add(toriiFar);
 
     // --- STONE RING: ~12 stones around the dueling circle ---
     const stoneMat = new THREE.MeshStandardMaterial({ color: 0x8f8a7c, roughness: 1, flatShading: true });
@@ -773,21 +829,24 @@ export default function DuelScene({
       opacity: 0.85,
       side: THREE.DoubleSide,
     });
-    const petalGeo = new THREE.PlaneGeometry(0.07, 0.1);
-    const petalGeoBig = new THREE.PlaneGeometry(0.1, 0.14);
+    // PHASE 6: petals fall ~2.2x faster than Phase 3 (0.35-0.67 u/s over
+    // a ~3.1-unit drop = a petal crosses the frame in ~5-9s, and moves
+    // 1-2 units — clearly visible — inside any 3s glance) and are bigger.
+    const petalGeo = new THREE.PlaneGeometry(0.09, 0.12);
+    const petalGeoBig = new THREE.PlaneGeometry(0.13, 0.17);
     const petals: { mesh: THREE.Mesh; seed: number; speed: number }[] = [];
     for (let i = 0; i < 36; i++) {
       const m = new THREE.Mesh(i % 3 === 0 ? petalGeoBig : petalGeo, petalMat);
       m.position.set(-4 + ((i * 1.7) % 8), 0.3 + ((i * 0.9) % 3.2), -5 + ((i * 1.3) % 6.5));
       m.rotation.set(0.4 * i, i, 0.3 * i);
       scene.add(m);
-      petals.push({ mesh: m, seed: i * 0.63, speed: 0.16 + (i % 5) * 0.05 });
+      petals.push({ mesh: m, seed: i * 0.63, speed: 0.35 + (i % 5) * 0.08 });
     }
 
     // --- The two samurai ---
     const player = buildSamurai(PLAYER, true);
-    player.baseX = -0.55;
-    player.baseZ = 1.35;
+    player.baseX = -0.4;
+    player.baseZ = 1.15;
     player.baseRotY = Math.PI; // back to camera, facing the enemy (-Z)
     player.group.position.set(player.baseX, 0, player.baseZ);
     player.group.rotation.y = player.baseRotY;
@@ -796,15 +855,20 @@ export default function DuelScene({
     scene.add(player.shadow);
 
     const enemy = buildSamurai(OPPONENT, false);
-    enemy.baseX = 0.5;
-    enemy.baseZ = -1.9;
+    enemy.baseX = 0.15;
+    enemy.baseZ = -1.4;
     enemy.baseRotY = 0; // faces the camera / player (+Z)
     enemy.group.position.set(enemy.baseX, 0, enemy.baseZ);
     scene.add(enemy.group);
     enemy.shadow.position.set(enemy.baseX, 0.012, enemy.baseZ);
     scene.add(enemy.shadow);
 
-    // --- VISIBLE slash arc: wide ribbon strip following the blade tip ---
+    // --- Slash trail: a NARROW ribbon hugging the blade-tip arc.
+    // PHASE 6 FIX (2026-12-04): the strip used to run tip-to-grip
+    // (full ~1.1-unit blade length) at opacity 0.85, so a slash read as
+    // a giant flat triangle/slab from the hand to the tip path. Now the
+    // strip spans only the outer 30% of the blade near the tip and runs
+    // at 0.25 — a faint trail under the ink-brush SVG arc, which leads. ---
     const ribbonPos = new Float32Array(RIBBON_N * 2 * 3);
     const ribbonGeo = new THREE.BufferGeometry();
     ribbonGeo.setAttribute("position", new THREE.BufferAttribute(ribbonPos, 3));
@@ -827,9 +891,14 @@ export default function DuelScene({
     scene.add(ribbon);
     const ribbonPts: { tip: THREE.Vector3; base: THREE.Vector3 }[] = [];
 
-    // --- Arc-sector mesh + two ghost arcs (big enough to read in a still,
-    // small enough not to swallow the enemy: outer radius 1.05) ---
-    const sectorGeo = new THREE.RingGeometry(0.55, 1.05, 32, 1, 0, 1.9);
+    // --- Arc-sector mesh + two ghost arcs. PHASE 6 FIX (2026-12-04):
+    // the sector used to be a FAT fan (RingGeometry 0.55-1.05, opacity
+    // 0.9x arc, ghosts scaled 1.25x/1.5x) that read as a flat translucent
+    // polygon and swallowed the fighters + torii. Now it is a THIN
+    // crescent (0.86-1.05) at low opacity — a faint glow hugging the
+    // ink-brush SVG arc, which leads. The brush belly is ~20px; the
+    // sector band is ~0.19 world units so it never out-reads it. ---
+    const sectorGeo = new THREE.RingGeometry(0.86, 1.05, 32, 1, 0, 1.9);
     const makeSector = (color: number) => {
       const m = new THREE.Mesh(
         sectorGeo,
@@ -931,6 +1000,7 @@ export default function DuelScene({
 
     // --- Exchange state ---
     let current: ExchangeState | null = null;
+    let exchangeStartWall = 0;
     let playedNonce: number | null = null; // last nonce STARTED (not finished)
     let lastVariantId: string | undefined;
     let shake = 0;
@@ -944,10 +1014,78 @@ export default function DuelScene({
     const tmpV2 = new THREE.Vector3();
     const impactPoint = new THREE.Vector3();
 
+    // Set the SVG brush-arc layers' opacity + scale. The brush paths
+    // are already in screen orientation — NO rotation is applied here.
+    const setArcSvg = (opacity: number, scale: number) => {
+      const { w, h } = arenaSizeRef.current;
+      const cx = w * 0.51;
+      const cy = h * 0.58;
+      const tf = `translate(${cx} ${cy}) scale(${scale}) translate(${-cx} ${-cy})`;
+      for (const [ref, op] of [
+        [arcMainRef, opacity],
+        [arcGlowRef, opacity * 0.25],
+        [arcDryRef, opacity * 0.35],
+      ] as const) {
+        const el = ref.current;
+        if (!el) continue;
+        el.style.opacity = String(Math.max(0, Math.min(1, op)));
+        el.setAttribute("transform", tf);
+      }
+    };
+
+    // Live debug probe for the verifier (window.__sakiyomiScene).
+    const dbg: Record<string, unknown> & {
+      project: (x: number, y: number, z: number) => [number, number] | null;
+    } = {
+      t: 0,
+      beat: "none",
+      variantId: "",
+      tMs: 0,
+      totalMs: 0,
+      playerTorsoScaleY: 1,
+      playerGroupX: 0,
+      playerKatanaRotZ: 0,
+      lunge: 0,
+      arcOpacity: 0,
+      camPush: 0,
+      petalY0: 0,
+      petalY1: 0,
+      exchangeActive: false,
+      reduced: false,
+      // Frame-accurate trace of the live exchange (one entry per rAF
+      // frame while an exchange is active, capped at 800): the verifier
+      // reads this AFTER the exchange instead of polling evaluates
+      // mid-fight, which starved the rAF loop on SwiftShader and made
+      // the fight itself run slow while being measured.
+      trace: [] as { t: number; beat: string; tMs: number; lunge: number; arc: number; cam: number }[],
+      exchangeWallMs: 0,
+      lastVariantId: "",
+      project: (x, y, z) => {
+        const w = mount.clientWidth;
+        const h = mount.clientHeight;
+        if (!w || !h) return null;
+        const v = new THREE.Vector3(x, y, z).project(camera);
+        return [(v.x * 0.5 + 0.5) * w, (-v.y * 0.5 + 0.5) * h];
+      },
+    };
+    (window as unknown as { __sakiyomiScene?: unknown }).__sakiyomiScene = dbg;
+
     const startExchange = (ev: ExchangeEvent) => {
       const variant = pickVariant(ev.outcome, lastVariantId);
       lastVariantId = variant.id;
-      current = { event: ev, variant, prog: 0, hitDone: false, done: false };
+      exchangeStartWall = performance.now();
+      dbg.lastVariantId = variant.id;
+      dbg.exchangeWallMs = 0;
+      (dbg.trace as { t: number; beat: string; tMs: number; lunge: number; arc: number; cam: number }[]).length = 0;
+      current = {
+        event: ev,
+        variant,
+        beats: variantBeats(variant),
+        tMs: 0,
+        hitDone: false,
+        struggleDone: false,
+        done: false,
+      };
       ribbonPts.length = 0;
       ribbon.visible = false;
       ribbonMat.opacity = 0;
@@ -957,6 +1095,24 @@ export default function DuelScene({
       // losses purple.
       setSectorColor(variant.arcColor);
       ribbonMat.color.setHex(variant.arcColor);
+      // SVG brush arc: paths for this variant's arc type, in the real
+      // arena px, coloured the variant's own colour.
+      const { w, h } = arenaSizeRef.current;
+      const paths = arcBrushPaths(variant.arc, w, h);
+      const hex = arcHex(variant.arcColor);
+      const svg = arcSvgRef.current;
+      if (svg) svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+      for (const [ref, d] of [
+        [arcMainRef, paths.main],
+        [arcDryRef, paths.dry],
+        [arcGlowRef, paths.glow],
+      ] as const) {
+        const el = ref.current;
+        if (!el) continue;
+        el.setAttribute("d", d);
+        el.setAttribute("fill", hex);
+      }
+      setArcSvg(0, 1);
     };
 
     const animate = () => {
@@ -968,7 +1124,12 @@ export default function DuelScene({
         return;
       }
       const now = performance.now();
-      const dt = Math.min((now - lastNow) / 1000, 0.05);
+      // dtRaw is the REAL frame gap; dt is clamped for ambient motion
+      // (idle/petals) so a hitch never teleports a fighter. The EXCHANGE
+      // clock below uses dtRaw (capped at 0.25s) instead — see the note
+      // there. Do not "simplify" these into one variable.
+      const dtRaw = (now - lastNow) / 1000;
+      const dt = Math.min(dtRaw, 0.05);
       lastNow = now;
       elapsed += dt;
       const t = elapsed;
@@ -989,10 +1150,10 @@ export default function DuelScene({
 
       const idleFighter = (f: Fighter, phaseOff: number) => {
         const injury = clamp01(1 - f.lifePct / 100);
-        const amp = (reducedMotion ? 0.3 : 1) * (1 - 0.55 * injury) * phaseAmp;
+        const amp = (reducedRef.current ? 0.3 : 1) * (1 - 0.55 * injury) * phaseAmp;
         // breathing: torso scale + bob (values from the shared pure helpers)
         f.torso.scale.y = idleTorsoScaleY(t, phaseOff, amp);
-        f.torso.position.y = 1.07 + 0.012 * Math.sin(t * 2.1 + phaseOff) * amp;
+        f.torso.position.y = 1.07 + 0.02 * Math.sin(t * 2.1 + phaseOff) * amp;
         // injury lean (forward, toward the opponent) + bowed head
         f.torso.rotation.x = -f.backSign * 0.14 * injury;
         f.head.rotation.x = -f.backSign * 0.15 * injury;
@@ -1023,10 +1184,10 @@ export default function DuelScene({
         // victim's silhouette must stay visible through the flash — a
         // white kimono washed to pink reads as a costume change, not a hit.
         if (f.flash > 0) {
-          f.flash = Math.max(0, f.flash - dt * 1.4);
+          f.flash = Math.max(0, f.flash - dt * 2.0);
           for (const fm of f.flashMats) {
-            fm.mat.emissive.setRGB(f.flash * 0.8, f.flash * 0.2, f.flash * 0.2);
-            fm.mat.emissiveIntensity = 0.4 + f.flash * 0.6;
+            fm.mat.emissive.setRGB(f.flash * 0.45, f.flash * 0.08, f.flash * 0.1);
+            fm.mat.emissiveIntensity = 0.4 + f.flash * 0.35;
           }
           if (f.flash === 0) {
             for (const fm of f.flashMats) {
@@ -1049,72 +1210,129 @@ export default function DuelScene({
         f.shadow.position.z = f.group.position.z;
       }
 
-      // --- petals drift ---
-      for (const p of petals) {
-        p.mesh.position.y -= p.speed * dt;
-        p.mesh.position.x += Math.sin(t * 0.6 + p.seed * 6) * dt * 0.18;
-        p.mesh.rotation.z += dt * 0.6;
-        p.mesh.rotation.x += dt * 0.2;
-        if (p.mesh.position.y < 0.05) {
-          p.mesh.position.y = 3.1 + (p.seed % 0.5);
-          p.mesh.position.x = -4 + ((p.seed * 7) % 8);
-          p.mesh.position.z = -5 + ((p.seed * 11) % 6.5);
+      // --- petals drift + mist drifts (frozen only under IN-APP reduced) ---
+      if (!reducedRef.current) {
+        for (const p of petals) {
+          p.mesh.position.y -= p.speed * dt;
+          p.mesh.position.x += Math.sin(t * 0.6 + p.seed * 6) * dt * 0.18;
+          p.mesh.rotation.z += dt * 0.6;
+          p.mesh.rotation.x += dt * 0.2;
+          if (p.mesh.position.y < 0.05) {
+            p.mesh.position.y = 3.1 + (p.seed % 0.5);
+            p.mesh.position.x = -4 + ((p.seed * 7) % 8);
+            p.mesh.position.z = -5 + ((p.seed * 11) % 6.5);
+          }
         }
+        mist.position.x = Math.sin(t * 0.07) * 1.4;
+        (mist.material as THREE.MeshBasicMaterial).opacity =
+          0.15 + 0.04 * Math.sin(t * 0.11);
       }
 
-      // ---------- EXCHANGE TIMELINE ----------
+      // ---------- EXCHANGE TIMELINE (PHASE 6: five beats) ----------
+      // exchangePose(v, tMs) drives the fight: charge -> strike -> defend
+      // -> struggle -> resolve. The hit lands at beats.hitMs (end of the
+      // struggle); slow-mo (0.5x) applies ONLY through the strike beat,
+      // so the worst wall clock is totalMs + 0.5 * strikeMs (<= ~4.7s),
+      // inside RESULT_MS 6000 with >1.3s of margin.
       let camTarget = CAM_BASE;
       let camShiftX = 0;
+      let liveBeat = "none";
+      let liveVariantId = "";
+      let liveTms = 0;
+      let liveTotal = 0;
+      let liveLunge = 0;
+      let liveArc = 0;
+      let liveCamPush = 0;
       if (current) {
         const v = current.variant;
+        const b = current.beats;
         const crit = current.event.outcome === "win"; // correct strike = critical
-        // slow-mo window: time runs at 0.35x through the hit (win crit, or
-        // any slow-mo variant). Reduced motion: no slow-mo at all.
+        liveVariantId = v.id;
+        liveTms = current.tMs;
+        liveTotal = b.totalMs;
+        // EXCHANGE CLOCK (Phase 6 fix): advance by the REAL frame gap
+        // (capped at 0.5s), NOT by the ambient dt clamped at 0.05s.
+        // At 60fps the two are identical; on a slow device (SwiftShader
+        // here runs 2.7-7fps between runs) the 0.05 clamp made exchange
+        // time run at ~1/4 wall speed, so a 3.9s exchange needed ~16s of
+        // wall time and NEVER finished inside RESULT_MS 6000 — the fight
+        // was cut off mid-struggle by the next round. The 0.25s cap tried
+        // first still bound below ~4fps (measured walls 7.0-8.4s at
+        // 2.7fps). 0.5s covers down to ~1.5fps: worst wall is then
+        // ~totalMs + slow-mo stretch + ~1s of screenshot/stall loss,
+        // ~5.2s worst — inside 6000. The cost is a jump cut of up to
+        // 0.5s after a genuine >0.5s hitch (GC, tab jank); that beats
+        // desyncing from the duel clock, and the visibility handler
+        // already resets the clock after a tab-hide.
+        let pose = exchangePose(v, current.tMs);
         let rate = 1;
-        if (!reducedMotion) {
-          const inSlowWindow = current.prog > 0.3 && current.prog < 0.55;
-          if (inSlowWindow && (crit || v.camera === "slow-mo")) rate = 0.35;
+        if (!reducedRef.current && pose.beat === "strike" && (crit || v.camera === "slow-mo")) {
+          rate = 0.5;
         }
-        current.prog = Math.min(1, current.prog + (dt * rate) / (v.durationMs / 1000));
-        // reduced motion: stepped poses, no arc/shake/slow-mo
-        const pRaw = current.prog;
-        const p = reducedMotion
-          ? pRaw < 0.28 ? 0 : pRaw < 0.5 ? 0.4 : pRaw < 0.75 ? 0.6 : 1
-          : pRaw;
+        current.tMs = Math.min(
+          b.totalMs,
+          current.tMs + Math.min(dtRaw, 0.5) * 1000 * rate,
+        );
+        pose = exchangePose(v, current.tMs);
+        liveBeat = pose.beat;
+        liveTms = current.tMs;
+        liveLunge = pose.lunge;
+        liveArc = pose.arcOpacity;
+        liveCamPush = pose.camPush;
+        if (reducedRef.current) {
+          // stepped poses: snap to the START of the current beat — the
+          // pose still changes per beat, but there is no travel, no arc,
+          // no shake, no slow-mo.
+          const { beatStartMs } = beatAt(v, current.tMs);
+          pose = exchangePose(v, beatStartMs);
+          pose.arcOpacity = 0;
+          pose.shake = 0;
+          pose.camPush = 0;
+          liveArc = 0;
+          liveCamPush = 0;
+        }
+        // frame-accurate trace (see the dbg note above)
+        const trace = dbg.trace as { t: number; beat: string; tMs: number; lunge: number; arc: number; cam: number }[];
+        trace.push({ t, beat: liveBeat, tMs: current.tMs, lunge: pose.lunge, arc: pose.arcOpacity, cam: pose.camPush });
+        if (trace.length > 800) trace.shift();
 
         if (v.outcome === "draw") {
-          // --- DRAW: both step back, blades meet, spark + ring ---
-          const cp = clashPose(p);
-          for (const f of [player, enemy]) {
-            f.group.position.z = f.baseZ - f.dirZ * cp.stepBack;
-            f.katanaPivot.rotation.x = cp.katanaRotX;
+          // --- DRAW: both step IN to meet, blades cross, bind + struggle,
+          // then both step back. No hit, no flinch, no life change. ---
+          for (const [f, kx, kz] of [
+            [player, pose.katanaRotX, pose.katanaRotZ],
+            [enemy, pose.blockKatanaRotX, pose.blockKatanaRotZ],
+          ] as [Fighter, number, number][]) {
+            f.group.position.z =
+              f.baseZ + f.dirZ * pose.lunge * 0.9 - f.dirZ * pose.stepBack;
+            f.group.position.x =
+              f.baseX + (f === player ? pose.stepX : -pose.stepX) * 0.5;
+            f.group.position.y -= pose.crouch * 0.4;
+            f.katanaPivot.rotation.x = kx;
             // Both blades angle INWARD so the tips meet at the centre
             // point: the same local sign reads mirrored on screen because
             // the player group is rotated PI (his local +X is screen-left).
-            f.katanaPivot.rotation.z = -cp.katanaRotZ;
-            f.torso.rotation.y = 0;
+            f.katanaPivot.rotation.z = f === player ? kz : -kz;
+            f.torso.rotation.y = f === player ? pose.torsoTwist : -pose.torsoTwist;
           }
-          if (cp.burst > 0.25) {
+          // the bind: sparks + ring fire once, at the START of the struggle
+          if (pose.beat === "struggle" && !current.struggleDone) {
+            current.struggleDone = true;
             impactPoint.set(0, 1.5, -0.27);
-            if (!current.hitDone && p >= 0.45) {
-              current.hitDone = true;
-              // Phase-3 polish (item 6): clash burst + ring take the
-              // DRAW variant's own arc colour, not fixed gold.
-              burstParticles(impactPoint, current.variant.arcColor);
-              (ring.material as THREE.MeshBasicMaterial).color.setHex(current.variant.arcColor);
-              ring.position.copy(impactPoint);
-              ring.visible = true;
-              ringLife = 0.5;
-              shake = Math.max(shake, 0.03);
-            }
-            ring.quaternion.copy(camera.quaternion);
+            burstParticles(impactPoint, v.arcColor);
+            (ring.material as THREE.MeshBasicMaterial).color.setHex(v.arcColor);
+            ring.position.copy(impactPoint);
+            ring.visible = true;
+            ringLife = 0.5;
+            shake = Math.max(shake, 0.03);
           }
+          ring.quaternion.copy(camera.quaternion);
+          if (pose.shake > 0) shake = Math.max(shake, pose.shake);
         } else {
-          // --- WIN / LOSE: one attacker, one victim ---
+          // --- WIN / LOSE: one attacker, one defender ---
           const attacker = v.outcome === "win" ? player : enemy;
           const victim = v.outcome === "win" ? enemy : player;
-          const pose = variantPose(v, p);
-          const lungeDist = v.arc === "thrust" ? 1.15 : 0.9;
+          const lungeDist = v.arc === "thrust" ? 1.7 : 1.5; // PHASE 6: BIG lunge
           attacker.group.position.z =
             attacker.baseZ + attacker.dirZ * pose.lunge * lungeDist - attacker.dirZ * pose.stepBack;
           attacker.group.position.x += pose.stepX;
@@ -1124,47 +1342,72 @@ export default function DuelScene({
           attacker.katanaPivot.rotation.x = pose.katanaRotX;
           attacker.katanaPivot.rotation.z = pose.katanaRotZ;
 
-          // ribbon: record blade tip + grip world positions through the slash.
-          // Reduced motion (§5.4): no arc at all — stepped poses only.
-          if (!reducedMotion && p >= 0.28 && p <= 0.62) {
+          // defender: block-ready through the charge/strike, blade across
+          // the body for the defend + struggle beats (a real block pose,
+          // not just taking the hit), bracing a half-step back.
+          victim.katanaPivot.rotation.x = pose.blockKatanaRotX;
+          victim.katanaPivot.rotation.z = pose.blockKatanaRotZ;
+          victim.torso.rotation.y = -pose.torsoTwist * 0.6;
+          const brace = 0.12 * pose.blockAmt;
+          victim.group.position.z =
+            victim.baseZ - victim.dirZ * victim.knock.x - victim.dirZ * brace;
+          victim.group.position.x = victim.baseX;
+
+          // struggle sparks: blades locked — burst once at the bind.
+          if (pose.beat === "struggle" && !current.struggleDone) {
+            current.struggleDone = true;
+            const midX = (attacker.group.position.x + victim.group.position.x) / 2;
+            const midZ = (attacker.group.position.z + victim.group.position.z) / 2;
+            impactPoint.set(midX, 1.45, midZ);
+            burstParticles(impactPoint, v.arcColor);
+            shake = Math.max(shake, 0.03);
+          }
+
+          // ribbon: record blade tip + grip world positions through the
+          // slash + the block. Reduced motion: no arc at all.
+          if (!reducedRef.current && (pose.beat === "strike" || pose.beat === "defend")) {
             attacker.katanaTip.getWorldPosition(tmpV);
             attacker.katanaBase.getWorldPosition(tmpV2);
             ribbonPts.push({ tip: tmpV.clone(), base: tmpV2.clone() });
             if (ribbonPts.length > RIBBON_N) ribbonPts.shift();
           }
-          // sector arc: big, high-opacity, faces the camera.
-          // Reduced motion (§5.4): no arc — the stepped pose + flinch
-          // carry the exchange instead.
-          if (!reducedMotion && pose.arcOpacity > 0.02) {
+          // sector arc (3D) + ink-brush arc (SVG overlay): same numbers.
+          // Reduced motion: no arc — the stepped pose + flinch carry it.
+          if (!reducedRef.current && pose.arcOpacity > 0.02) {
             const midX = (attacker.group.position.x + victim.group.position.x) / 2;
             const midZ = (attacker.group.position.z + victim.group.position.z) / 2;
             sector.position.set(midX, 1.35, midZ);
             sector.quaternion.copy(camera.quaternion);
             sector.rotateZ(pose.arcRot);
-            sector.scale.setScalar(pose.arcScale * (reducedMotion ? 0.8 : 1));
-            (sector.material as THREE.MeshBasicMaterial).opacity =
-              pose.arcOpacity * (reducedMotion ? 0.6 : 0.9);
+            sector.scale.setScalar(pose.arcScale);
+            // PHASE 6 FIX (2026-12-04): faint glow only — the SVG brush
+            // arc leads. Was 0.9x (flat fan); ghosts were 1.25x/1.5x at
+            // 0.3/0.16 (a second, bigger fan on top of the first).
+            (sector.material as THREE.MeshBasicMaterial).opacity = pose.arcOpacity * 0.3;
             sector.visible = true;
             ghost1.position.copy(sector.position);
             ghost1.quaternion.copy(sector.quaternion);
             ghost1.rotateZ(0.3);
-            ghost1.scale.setScalar(pose.arcScale * 1.25);
-            (ghost1.material as THREE.MeshBasicMaterial).opacity = pose.arcOpacity * 0.3;
+            ghost1.scale.setScalar(pose.arcScale * 1.1);
+            (ghost1.material as THREE.MeshBasicMaterial).opacity = pose.arcOpacity * 0.12;
             ghost1.visible = true;
             ghost2.position.copy(sector.position);
             ghost2.quaternion.copy(sector.quaternion);
             ghost2.rotateZ(-0.3);
-            ghost2.scale.setScalar(pose.arcScale * 1.5);
-            (ghost2.material as THREE.MeshBasicMaterial).opacity = pose.arcOpacity * 0.16;
+            ghost2.scale.setScalar(pose.arcScale * 1.2);
+            (ghost2.material as THREE.MeshBasicMaterial).opacity = pose.arcOpacity * 0.06;
             ghost2.visible = true;
+            setArcSvg(pose.arcOpacity, pose.arcScale);
           } else {
             sector.visible = false;
             ghost1.visible = false;
             ghost2.visible = false;
+            setArcSvg(0, 1);
           }
 
-          // HIT at p = 0.5 — one clear signal: flinch + knockback + flash
-          if (!current.hitDone && p >= 0.5) {
+          // HIT at the end of the struggle (beats.hitMs) — one clear
+          // signal: flinch + knockback + flash + ring/glow by effect.
+          if (!current.hitDone && current.tMs >= b.hitMs) {
             current.hitDone = true;
             victim.knock = { x: crit ? 0.7 : 0.55, v: 0 };
             victim.flinch = crit ? 0.38 : 0.3;
@@ -1187,7 +1430,7 @@ export default function DuelScene({
               glowLife = 0.35;
             }
             // Reduced motion (§5.4): no full-arena impact flash.
-            if (!reducedMotion && v.effect === "impact-frame") {
+            if (!reducedRef.current && v.effect === "impact-frame") {
               frameFlash.visible = true;
               frameLife = 0.45;
             }
@@ -1200,9 +1443,10 @@ export default function DuelScene({
           if (pose.shake > 0) shake = Math.max(shake, pose.shake);
         }
 
-        if (current.prog >= 1) {
+        if (current.tMs >= b.totalMs) {
           const done = current;
           current = null;
+          dbg.exchangeWallMs = Math.round(performance.now() - exchangeStartWall);
           // reset the fighters to idle baseline so the next frame is clean
           for (const f of [player, enemy]) {
             f.torso.rotation.y = 0;
@@ -1213,6 +1457,7 @@ export default function DuelScene({
           sector.visible = false;
           ghost1.visible = false;
           ghost2.visible = false;
+          setArcSvg(0, 1);
           if (!done.done) {
             done.done = true;
             propsRef.current.onExchangeDone();
@@ -1221,6 +1466,9 @@ export default function DuelScene({
       }
 
       // ---------- RIBBON geometry ----------
+      // PHASE 6 FIX: the inner edge sits 30% of the way from tip toward
+      // grip (was the full grip) — the strip is a narrow trail hugging
+      // the tip arc, not a fan from the hand. Opacity 0.25 (was 0.85).
       if (ribbonPts.length > 1) {
         ribbon.visible = true;
         for (let i = 0; i < RIBBON_N; i++) {
@@ -1228,13 +1476,13 @@ export default function DuelScene({
           ribbonPos[i * 6] = pt.tip.x;
           ribbonPos[i * 6 + 1] = pt.tip.y;
           ribbonPos[i * 6 + 2] = pt.tip.z;
-          ribbonPos[i * 6 + 3] = pt.base.x;
-          ribbonPos[i * 6 + 4] = pt.base.y;
-          ribbonPos[i * 6 + 5] = pt.base.z;
+          ribbonPos[i * 6 + 3] = pt.tip.x + (pt.base.x - pt.tip.x) * 0.3;
+          ribbonPos[i * 6 + 4] = pt.tip.y + (pt.base.y - pt.tip.y) * 0.3;
+          ribbonPos[i * 6 + 5] = pt.tip.z + (pt.base.z - pt.tip.z) * 0.3;
         }
         ribbonGeo.attributes.position.needsUpdate = true;
         ribbonGeo.setDrawRange(0, (ribbonPts.length - 1) * 6);
-        ribbonMat.opacity = current ? 0.85 : Math.max(0, ribbonMat.opacity - dt * 2.5);
+        ribbonMat.opacity = current ? 0.25 : Math.max(0, ribbonMat.opacity - dt * 2.5);
       } else {
         ribbon.visible = false;
         ribbonMat.opacity = 0;
@@ -1279,10 +1527,12 @@ export default function DuelScene({
         if (frameLife <= 0) frameFlash.visible = false;
       }
 
-      // ---------- CAMERA: push-in + shake ----------
+      // ---------- CAMERA: push-in + shake + idle breathing drift ----------
       shake = Math.max(0, shake - dt * 0.14);
-      if (reducedMotion) shake = 0;
-      camera.position.lerp(camTarget, 1 - Math.pow(0.001, dt));
+      if (reducedRef.current) shake = 0;
+      const camT = camTarget.clone();
+      if (!reducedRef.current) camT.y += 0.03 * Math.sin(t * 0.9);
+      camera.position.lerp(camT, 1 - Math.pow(0.001, dt));
       const shX = shake > 0 ? (Math.random() - 0.5) * shake : 0;
       const shY = shake > 0 ? (Math.random() - 0.5) * shake : 0;
       camera.position.x += shX + camShiftX;
@@ -1292,6 +1542,27 @@ export default function DuelScene({
       camera.position.y -= shY;
 
       renderer.render(scene, camera);
+
+      // --- live debug probe (verify_motion_live): the verifier samples
+      // these every frame instead of guessing from screenshots. project()
+      // maps a world point to arena px for lunge / petal measurements. ---
+      dbg.t = t;
+      dbg.beat = liveBeat;
+      dbg.variantId = liveVariantId;
+      dbg.tMs = liveTms;
+      dbg.totalMs = liveTotal;
+      dbg.playerTorsoScaleY = player.torso.scale.y;
+      dbg.playerGroupX = player.group.position.x;
+      dbg.playerKatanaRotZ = player.katanaPivot.rotation.z;
+      dbg.lunge = liveLunge;
+      dbg.arcOpacity = liveArc;
+      dbg.camPush = liveCamPush;
+      dbg.petalY0 = petals[0] ? petals[0].mesh.position.y : 0;
+      dbg.petalY1 = petals[1] ? petals[1].mesh.position.y : 0;
+      dbg.exchangeActive = current !== null;
+      dbg.reduced = reducedRef.current;
+      if (mount.dataset.beat !== liveBeat) mount.dataset.beat = liveBeat;
+      if (mount.dataset.variant !== liveVariantId) mount.dataset.variant = liveVariantId;
     };
     animate();
 
@@ -1299,10 +1570,12 @@ export default function DuelScene({
       const w = mount.clientWidth;
       const h = mount.clientHeight;
       if (!w || !h) return;
+      arenaSizeRef.current = { w, h };
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     };
+    onResize();
     window.addEventListener("resize", onResize);
 
     const onVis = () => {
@@ -1331,12 +1604,28 @@ export default function DuelScene({
         else if (mat) mat.dispose();
       });
       renderer.dispose();
-      skyTex.dispose();
+      backdropTex.dispose();
       if (renderer.domElement.parentElement === mount) {
         mount.removeChild(renderer.domElement);
       }
     };
   }, []);
 
-  return <div ref={mountRef} className="absolute inset-0" aria-label="Duel arena" />;
+  return (
+    <div ref={mountRef} className="absolute inset-0" aria-label="Duel arena" data-testid="duel-scene">
+      {/* PHASE 6: ink-brush slash arc (SVG, tapered paths from
+          painted-poses.ts, per-variant colour) above the 3D canvas. */}
+      <svg
+        ref={arcSvgRef}
+        className="pointer-events-none absolute inset-0 z-20 h-full w-full"
+        viewBox="0 0 390 430"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <path ref={arcGlowRef} d="" fill="#c73e2c" style={{ opacity: 0, filter: "blur(7px)" }} />
+        <path ref={arcDryRef} d="" fill="#c73e2c" style={{ opacity: 0 }} />
+        <path ref={arcMainRef} d="" fill="#c73e2c" style={{ opacity: 0 }} />
+      </svg>
+    </div>
+  );
 }

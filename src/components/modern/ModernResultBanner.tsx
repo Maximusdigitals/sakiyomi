@@ -4,8 +4,9 @@
  * Sakiyomi Perps — modern result banner (Phase 4, Wave 2).
  *
  * Same inputs and same copy as the phase-3 ResultBanner (game: DuelGame):
- * "Critical hit! −X to him" / "Guard held! −X to him" /
- * "He got you — −X life" / "No move — no damage either way".
+ * "Critical hit! −X to him" / "He got you — −X life" /
+ * "Draw — price ended flat, no damage either way" /
+ * "No move — no damage either way".
  *
  * Restyle only: frosted `.sk-banner` card (win/loss/draw ring tint),
  * soft seal, headline 17pt/700, price line in 13pt tabular footnote,
@@ -27,6 +28,7 @@
 
 import { motion, MotionConfig } from "motion/react";
 import type { DuelGame } from "../../lib/duel";
+import type { Winner } from "../../lib/points";
 import { formatPrice } from "../../lib/price";
 import { color } from "../../lib/design-tokens";
 import {
@@ -40,10 +42,10 @@ import {
 import { CloseIcon } from "./icons";
 import { MOVE_NAMES } from "./MoveButtons";
 
-function winnerWords(winner: "high" | "guard" | "low"): string {
-  if (winner === "guard") return "inside the range";
-  if (winner === "high") return "above the range";
-  return "below the range";
+function winnerWords(winner: Winner): string {
+  if (winner === "long") return "up — above where it started";
+  if (winner === "short") return "down — below where it started";
+  return "flat — exactly where it started";
 }
 
 export default function ModernResultBanner({ game }: { game: DuelGame }) {
@@ -56,18 +58,17 @@ export default function ModernResultBanner({ game }: { game: DuelGame }) {
   let dmgLabel = "";
   if (showResult && r) {
     if (r.outcome === "win") {
-      headline =
-        r.choice === "guard"
-          ? `Guard held! −${r.damage} to him`
-          : `Critical hit! −${r.damage} to him`;
+      headline = `Critical hit! −${r.damage} to him`;
       dmg = r.damage;
       dmgLabel = `Damage to him: ${r.damage}`;
     } else if (r.outcome === "loss") {
       headline = `He got you — −${r.lifeLost} life`;
       dmg = r.lifeLost;
       dmgLabel = `Life lost: ${r.lifeLost}`;
-    } else {
+    } else if (r.choice === "none") {
       headline = "No move — no damage either way";
+    } else {
+      headline = "Draw — price ended flat, no damage either way";
     }
   }
 

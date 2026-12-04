@@ -1,31 +1,26 @@
 "use client";
 
 /**
- * Sakiyomi Perps — modern duel footer (Phase 4B integration).
+ * Sakiyomi Perps — floating duel controls (Phase 6 Revised, Track B).
  *
- * Phase 4 Wave 2 delivered the footer pieces but no composed footer, so
- * this file is the Phase B composition — the direct replacement for the
- * phase-3 `DuelControls` in hud.tsx:
- *   - ModernPriceBlock: in-round price line + ticker (game: DuelGame)
- *   - MoveButtons: Strike High / Guard / Strike Low — the Guard button
- *     reads the round's FROZEN adaptive band from `game` (bandPct /
- *     bandLabel / band low-high), never a hard-coded number; the two
- *     band lines are always rendered (waiting included), so the footer
- *     never grows when the band lands mid-round.
- *   - StakeChipsForGame: 10 / 50 / 100, stake can never exceed life.
- *   - Attribution line: "Data by Jupiter · 30-second rounds · No real
- *     money" (or "Demo data — sample prices, not live" on demo feed),
- *     fixed single line so the footer height is stable in every state.
+ * The bottom layer is a stack of SEPARATE floating chips over the
+ * fullscreen scene — never a solid footer strip, never a panel that eats
+ * the fight:
+ *   - price chip: the in-round price line + ticker (price + source +
+ *     freshness) in one frosted paper surface
+ *   - move tablets: Long / Short — oval floating tablets (MoveButtons)
+ *   - stake chip: the 10 / 50 / 100 gold-coin row in a frosted surface
+ *   - attribution pill: tiny dark pill, "Data by Jupiter · 30-second
+ *     rounds · No real money" (or the demo line on demo feed)
  *
- * Height stability (phase-3 microfixes, kept): the price-line box is
- * 68px in every state; both MoveButtons and StakeChips render a
- * fixed-height hint slot (minHeight 20) whether or not a hint shows;
- * the PICKED/LOCKED seal is always rendered (invisible when unselected);
- * the Guard sub is always two lines. Pick / lock / result therefore
- * never move the arena.
+ * 6px gaps between the chips so the scene shows through. Nothing here
+ * owns layout heights — page.tsx positions this stack absolutely at
+ * the bottom of the screen and hides it during the result beat, when
+ * the result banner takes the bottom instead.
  *
  * Game rules, stakes, economy rates, price feed and RESULT_MS are
  * untouched — this file only lays out components that read `game`.
+ * Two moves only (Long / Short); no third move, no range (SPEC §3).
  */
 
 import type { DuelGame } from "../../lib/duel";
@@ -36,36 +31,48 @@ import { StakeChipsForGame } from "./StakeChips";
 
 export default function ModernDuelControls({ game }: { game: DuelGame }) {
   return (
-    <footer
-      className="relative z-20 shrink-0"
+    <div
       style={{
-        background: color.paper,
-        color: color.ink,
-        padding: "8px 12px 12px",
+        display: "flex",
+        flexDirection: "column",
+        gap: 6,
       }}
     >
-      <ModernPriceBlock game={game} />
-
-      <div style={{ marginTop: 8 }}>
-        <MoveButtons game={game} />
+      {/* Price chip — the round's live line + ticker, floating. */}
+      <div
+        className="sk-surface"
+        style={{ padding: "8px 10px 6px", borderRadius: 20 }}
+      >
+        <ModernPriceBlock game={game} />
       </div>
 
-      <div style={{ marginTop: 8 }}>
+      {/* Move tablets — oval, floating, bottom only. */}
+      <MoveButtons game={game} />
+
+      {/* Stake chip — the gold-coin row, floating. */}
+      <div
+        className="sk-surface"
+        style={{ padding: "8px 10px 2px", borderRadius: 20 }}
+      >
         <StakeChipsForGame game={game} />
       </div>
 
-      {/* Attribution — fixed single line, never wraps to two. */}
+      {/* Attribution — tiny dark pill, readable over the scene. */}
       <p
         style={{
-          minHeight: 16,
-          marginTop: 6,
-          overflow: "hidden",
-          textAlign: "center",
-          textOverflow: "ellipsis",
-          whiteSpace: "nowrap",
-          fontSize: 11,
+          alignSelf: "center",
+          margin: 0,
+          padding: "4px 12px",
+          borderRadius: 999,
+          background: "rgba(26, 23, 18, 0.72)",
+          WebkitBackdropFilter: "blur(12px) saturate(160%)",
+          backdropFilter: "blur(12px) saturate(160%)",
+          fontSize: 10,
+          fontWeight: 700,
           letterSpacing: "0.08em",
-          color: color.inkSecondary,
+          lineHeight: 1.4,
+          whiteSpace: "nowrap",
+          color: color.paperSoft,
         }}
       >
         {game.price.demo
@@ -73,6 +80,6 @@ export default function ModernDuelControls({ game }: { game: DuelGame }) {
           : attributionLabel(game.price.source)}
         {" · "}30-second rounds · No real money
       </p>
-    </footer>
+    </div>
   );
 }

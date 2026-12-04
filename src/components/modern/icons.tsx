@@ -14,7 +14,7 @@
  * Usage (Wave 2):
  *   import { StrikeHighIcon } from "./modern/icons";
  *   <StrikeHighIcon size={20} />
- *   <button><GuardIcon size={20} /> Guard</button>
+ *   <button><StrikeHighIcon size={20} /> Long</button>
  */
 
 export type IconProps = {
@@ -56,7 +56,7 @@ function Svg({
   );
 }
 
-/** Strike High — katana rising diagonally, tip up-right. */
+/** Long — katana rising diagonally, tip up-right. */
 export function StrikeHighIcon(props: IconProps) {
   return (
     <Svg {...props}>
@@ -68,17 +68,7 @@ export function StrikeHighIcon(props: IconProps) {
   );
 }
 
-/** Guard — a shield with a calm horizontal bar (hold your ground). */
-export function GuardIcon(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M12 3 L19 5.5 V11 C19 16 16 19.5 12 21 C8 19.5 5 16 5 11 V5.5 Z" />
-      <path d="M8.5 12 H15.5" />
-    </Svg>
-  );
-}
-
-/** Strike Low — katana sweeping down, tip down-right. */
+/** Short — katana sweeping down, tip down-right. */
 export function StrikeLowIcon(props: IconProps) {
   return (
     <Svg {...props}>
@@ -185,9 +175,8 @@ export function SwordIcon(props: IconProps) {
 /** Map from move name to its icon — Wave 2 renders moves from data,
  *  never from a switch on strings. */
 export const MOVE_ICONS = {
-  high: StrikeHighIcon,
-  guard: GuardIcon,
-  low: StrikeLowIcon,
+  long: StrikeHighIcon,
+  short: StrikeLowIcon,
 } as const;
 
 export type MoveIconName = keyof typeof MOVE_ICONS;

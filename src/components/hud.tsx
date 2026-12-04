@@ -4,8 +4,9 @@
    Top: back button, duel + round counters, two brush-stroke life bars,
    big countdown + draining ink stroke.
    Bottom (DuelControls): live price line drawn ONLY from the round's real
-   ticks (§4.2d — never an invented curve), the three move tablets with
-   thresholds, gold-coin stake chips, price attribution.
+   ticks (§4.2d — never an invented curve), the two move tablets with
+   the round-start price as the line to beat, gold-coin stake chips,
+   price attribution.
    All tap targets >= 44px. No second rAF loop — everything here is
    state-driven text/style only. */
 
@@ -15,15 +16,13 @@ import { STAKES, type Move } from "../lib/points";
 import { formatPrice, providerOf, type PriceSource } from "../lib/price";
 
 export const MOVE_NAMES: Record<Move, string> = {
-  high: "Strike High",
-  guard: "Guard",
-  low: "Strike Low",
+  long: "Long",
+  short: "Short",
 };
 
 export const MOVE_KANJI: Record<Move, string> = {
-  high: "斬上",
-  guard: "守",
-  low: "斬下",
+  long: "斬上",
+  short: "斬下",
 };
 
 /** Short source name for the ticker, e.g. "Jupiter". */
@@ -288,23 +287,17 @@ export function DuelControls({ game }: { game: DuelGame }) {
   };
 
   const locked = game.phase !== "open";
-  const band = game.band;
-  // Adaptive Guard band (§3): the number on the Guard button is the
-  // round's FROZEN band, with its one-word volatility label beside it —
-  // e.g. "±0.13% · lively". A "fallback" label means the band is the last
-  // good band or the fixed ±0.12% (no trailing history). Before the first
-  // tick of the round lands there is no band yet: show the waiting text,
-  // never a fake number. The sub is ALWAYS two lines (waiting included)
-  // so the footer never grows/shrinks when the band lands mid-round.
-  const guardTop =
-    band !== null && game.bandPct !== null
-      ? `±${game.bandPct.toFixed(2)}% · ${game.bandLabel ?? ""}`
-      : "±—% · waiting…";
-  const guardBottom = band
-    ? `${formatPrice(band.low)} – ${formatPrice(band.high)}`
-    : "$— – $—";
-  const highLabel = band ? `Above ${formatPrice(band.high)}` : "Above the range";
-  const lowLabel = band ? `Below ${formatPrice(band.low)}` : "Below the range";
+  const start = game.startPrice;
+  // The line to beat is the round-start snapshot: Long wins above it,
+  // Short wins below it, exactly flat is a draw (§4, Phase 6 Revised).
+  // Before the first tick of the round lands there is no snapshot yet:
+  // show the waiting text, never a fake number. The sub is ALWAYS one
+  // line so the footer never grows/shrinks when the snapshot lands
+  // mid-round.
+  const longLabel =
+    start !== null ? `Above ${formatPrice(start)}` : "Above the start price";
+  const shortLabel =
+    start !== null ? `Below ${formatPrice(start)}` : "Below the start price";
 
   const tapMove = (move: Move) => {
     if (game.phase !== "open") {
@@ -330,9 +323,8 @@ export function DuelControls({ game }: { game: DuelGame }) {
   };
 
   const moves: { move: Move; label: string; sub: string; sub2?: string; hint: string }[] = [
-    { move: "high", label: "Strike High", sub: highLabel, hint: "SOL goes up" },
-    { move: "guard", label: "Guard", sub: guardTop, sub2: guardBottom, hint: "SOL stays still" },
-    { move: "low", label: "Strike Low", sub: lowLabel, hint: "SOL goes down" },
+    { move: "long", label: "Long", sub: longLabel, hint: "SOL goes up" },
+    { move: "short", label: "Short", sub: shortLabel, hint: "SOL goes down" },
   ];
 
   return (
@@ -343,7 +335,7 @@ export function DuelControls({ game }: { game: DuelGame }) {
       </p>
 
       {/* Move tablets */}
-      <div key={`moves-${shakeMoves}`} className={`mt-2 grid grid-cols-3 gap-2 ${shakeMoves > 0 ? "shake" : ""}`}>
+      <div key={`moves-${shakeMoves}`} className={`mt-2 grid grid-cols-2 gap-2 ${shakeMoves > 0 ? "shake" : ""}`}>
         {moves.map((m) => {
           const selected = game.choice === m.move;
           return (
@@ -357,16 +349,15 @@ export function DuelControls({ game }: { game: DuelGame }) {
               } ${locked ? "tablet-locked" : ""}`}
             >
               <span className="text-[20px] font-black leading-none">
-                {m.label === "Guard" ? "守" : m.move === "high" ? "斬上" : "斬下"}
+                {MOVE_KANJI[m.move]}
                 {locked && selected ? " · 封" : ""}
               </span>
               <span className="mt-1 text-[13px] font-black leading-none">{m.label}</span>
               <span className="mt-0.5 text-[11px] leading-tight">{m.hint}</span>
-              {/* Guard carries two lines (band + label, then the price
-                  range); the other tablets carry one. The grid row
-                  stretches all three to the same height, so the footer
-                  is a fixed height in every state — the band landing
-                  mid-round never moves the arena. */}
+              {/* Both tablets carry one sub line (the line to beat); the
+                  grid row stretches both to the same height, so the
+                  footer is a fixed height in every state — the snapshot
+                  landing mid-round never moves the arena. */}
               <span className="num mt-0.5 text-center text-[11px] font-bold leading-tight">
                 {m.sub}
                 {m.sub2 ? (
@@ -379,9 +370,8 @@ export function DuelControls({ game }: { game: DuelGame }) {
               {/* PICKED/LOCKED seal — ALWAYS rendered, invisible when
                   unselected, so picking never grows the footer and the
                   arena never jumps mid-round (microfix 3 Dec 2026: the
-                  conditional seal grew the footer ~14px / ~27px on Guard
-                  and shrank the flex-1 arena every pick). Look unchanged
-                  when shown. */}
+                  conditional seal grew the footer ~14px and shrank the
+                  flex-1 arena every pick). Look unchanged when shown. */}
               <span
                 className={`seal mt-1 rounded-[2px] px-1.5 py-0.5 text-[10px] font-black tracking-widest ${
                   selected ? "" : "invisible"

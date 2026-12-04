@@ -322,15 +322,18 @@ body {
   border: 2px solid var(--duel-ink);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .shake,
-  .banner-drop,
-  .countdown-hot,
-  .dmg-disc-anim,
-  .dmg-disc-side-anim,
-  .tip-in,
-  .seal-in {
-    animation: none;
-  }
+/* Phase 6: reduced motion applies ONLY when the user chose "Off" in the
+   in-app Movement switch. The OS prefers-reduced-motion query must NEVER
+   gate this — it froze the whole game on Maxwell's iPhone (see
+   verify/phase6/motion-diagnosis.md). The hook mirrors the choice onto
+   <html data-motion="reduced">. */
+[data-motion="reduced"] .shake,
+[data-motion="reduced"] .banner-drop,
+[data-motion="reduced"] .countdown-hot,
+[data-motion="reduced"] .dmg-disc-anim,
+[data-motion="reduced"] .dmg-disc-side-anim,
+[data-motion="reduced"] .tip-in,
+[data-motion="reduced"] .seal-in {
+  animation: none;
 }
 

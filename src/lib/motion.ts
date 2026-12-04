@@ -50,14 +50,19 @@
  *     idleFloat   — gentle y bob for menu chrome / arena chrome.
  *     idleBreathe — slow scale breathe for the title seal / hero mark.
  *     idleProps(kind, reduced) -> { animate, transition } (reduced -> static)
- *   Reduced motion (matches the phase-3 reduced-motion PASS, 22/22):
+ *   Reduced motion (Phase 6 — in-app choice, NOT the OS setting):
  *     Every preset/variant above has a reduced twin: opacity cross-fades
  *     (<= 0.2s) or instant poses — NO arc, NO shake, NO spring overshoot,
- *     NO slow-mo. `prefersReducedMotion()` / `useReducedMotionPref()` read
- *     `prefers-reduced-motion: reduce`; `resolveTransition()` /
- *     `resolveVariants()` pick the right twin; `motionConfigProps` is the
- *     `<MotionConfig reducedMotion="user">` prop so Motion itself also
- *     honours the setting inside its own components.
+ *     NO slow-mo. `useMotionPref()` / `useReducedMotionPref()` read the
+ *     IN-APP choice only (`sakiyomi-motion` in localStorage, default
+ *     'fluid'). The system `prefers-reduced-motion` query is NEVER
+ *     consulted for gating any more (Phase 5 froze the whole game on
+ *     Maxwell's iPhone through it — see verify/phase6/motion-diagnosis.md):
+ *     the OS setting cannot freeze the game silently. `resolveTransition()` /
+ *     `resolveVariants()` pick the right twin; `motionConfigProps` is
+ *     `<MotionConfig reducedMotion="never">` so Motion's own runtime does
+ *     not re-impose the OS setting behind the hook's back — in-app Reduced
+ *     still applies through the twins, never through Motion's OS read.
  *   Gesture helpers (pure functions — no timers, no rAF):
  *     withVelocity(transition, velocityPxPerSec) — velocity handoff (§5):
  *       hand the finger's release velocity to the spring, no seam.
@@ -346,8 +351,8 @@ export const idleStatic: IdleProps = {
  * Pick idle props by kind + reduced-motion flag. Wave 2 usage:
  *   const idle = idleProps("float", reduced);
  *   <motion.div animate={idle.animate} transition={idle.transition} />
- * Pass `reduced` from `useReducedMotionPref()` (below) or Motion's own
- * `useReducedMotion()` — same value, same media query.
+ * Pass `reduced` from `useReducedMotionPref()` (below) — the in-app
+ * choice, never the OS media query.
  */
 export function idleProps(kind: IdleKind, reduced: boolean): IdleProps {
   if (reduced) return idleStatic;
@@ -355,37 +360,133 @@ export function idleProps(kind: IdleKind, reduced: boolean): IdleProps {
 }
 
 /* ════════════════════════════════════════════════════════════════════════
-   Reduced motion — every preset has a twin; nothing moves vestibularly
+   Motion preference — IN-APP choice (Phase 6). The OS setting must NEVER
+   freeze the game again.
+   ────────────────────────────────────────────────────────────────────────
+   Phase 5 froze the whole game on Maxwell's iPhone: every animation path
+   (CSS keyframes, Motion springs, WAAPI exchanges, press states) was gated
+   on `prefers-reduced-motion: reduce`, so one OS switch — Reduce Motion ON
+   in Settings → Accessibility → Motion — killed petals, breathing, arcs,
+   Ken Burns, mist and press states all at once (see
+   verify/phase6/motion-diagnosis.md). The VM verification passed because
+   the VM reports `no-preference`; the phone did not.
+
+   The fix: the ONLY thing that gates motion now is the player's explicit
+   in-app choice, stored in localStorage under `sakiyomi-motion`, default
+   `'fluid'`. `useReducedMotionPref()` keeps its name/signature (all ten
+   consumers keep calling it unchanged) but returns the EFFECTIVE flag:
+   true only when the user chose 'reduced' in-app. The system media query
+   is not read anywhere in this file any more — `prefersReducedMotion()`
+   below is an inert stub kept only so old imports do not break.
+   `useMotionPref()` is the toggle UI's hook. The choice is also mirrored
+   onto `<html data-motion="fluid|reduced">` so the CSS blocks in
+   globals.css / modern.css can gate on it instead of the media query.
    ════════════════════════════════════════════════════════════════════════ */
 
-/** The media query the phase-3 reduced-motion PASS (22/22) is built on. */
-export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+/** The two in-app motion choices. 'fluid' is the default: the fight moves. */
+export type MotionPref = "fluid" | "reduced";
 
-/** Synchronous, SSR-safe read. Returns false on the server / in node. */
-export function prefersReducedMotion(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-    return false;
+/** localStorage key for the in-app motion choice. */
+export const MOTION_STORAGE_KEY = "sakiyomi-motion";
+
+/** Window event fired in-tab when the choice changes (a `storage` event
+    does NOT fire in the tab that wrote the value, so live consumers in
+    this tab need this to stay in sync without a reload). */
+export const MOTION_CHANGE_EVENT = "sakiyomi-motion-change";
+
+/** Synchronous, SSR-safe read of the stored choice. Anything else stored
+    (or nothing stored) means 'fluid' — the game moves by default. */
+export function readMotionPref(): MotionPref {
+  if (typeof window === "undefined") return "fluid";
+  try {
+    return window.localStorage.getItem(MOTION_STORAGE_KEY) === "reduced"
+      ? "reduced"
+      : "fluid";
+  } catch {
+    return "fluid";
   }
-  return window.matchMedia(REDUCED_MOTION_QUERY).matches;
+}
+
+/** Mirror the choice onto the document root so CSS can gate on it
+    (`[data-motion="reduced"] ...` in globals.css / modern.css). */
+export function applyMotionPref(motion: MotionPref): void {
+  if (typeof document === "undefined") return;
+  document.documentElement.dataset.motion = motion;
 }
 
 /**
- * React hook: live reduced-motion flag (updates if the OS setting flips
- * mid-session). Same query DuelScene already uses; prefer this over
- * re-implementing matchMedia in each Wave 2 component.
+ * React hook: the in-app motion choice + a setter that persists it,
+ * mirrors it to `<html data-motion>`, and notifies every live consumer
+ * in this tab (and other tabs, via the `storage` event). Default 'fluid'.
+ * Usage (menu toggle):
+ *   const { motion, setMotion } = useMotionPref();
+ *   <button onClick={() => setMotion("reduced")}>…</button>
+ */
+export function useMotionPref(): {
+  motion: MotionPref;
+  setMotion: (m: MotionPref) => void;
+} {
+  const [motion, setMotionState] = useState<MotionPref>(() => readMotionPref());
+
+  // Keep <html data-motion> in step with the choice (incl. first mount,
+  // so a stored 'reduced' applies as soon as React mounts).
+  useEffect(() => {
+    applyMotionPref(motion);
+  }, [motion]);
+
+  // Stay in sync when the choice changes elsewhere: same-tab setter
+  // (custom event) or another tab (storage event).
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onChange = (e: Event) => {
+      const next = (e as CustomEvent<MotionPref>).detail;
+      if (next === "fluid" || next === "reduced") setMotionState(next);
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === MOTION_STORAGE_KEY) setMotionState(readMotionPref());
+    };
+    window.addEventListener(MOTION_CHANGE_EVENT, onChange);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(MOTION_CHANGE_EVENT, onChange);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+
+  const setMotion = (next: MotionPref) => {
+    try {
+      window.localStorage.setItem(MOTION_STORAGE_KEY, next);
+    } catch {
+      /* storage unavailable (private mode) — the in-memory choice still applies */
+    }
+    setMotionState(next);
+    applyMotionPref(next);
+    window.dispatchEvent(
+      new CustomEvent<MotionPref>(MOTION_CHANGE_EVENT, { detail: next }),
+    );
+  };
+
+  return { motion, setMotion };
+}
+
+/**
+ * React hook: the EFFECTIVE reduced-motion flag — true ONLY when the user
+ * explicitly chose 'reduced' in the in-app switch. Same name/signature as
+ * the Phase 4 hook, so all existing consumers keep working unchanged; the
+ * implementation no longer reads the OS media query at all.
  */
 export function useReducedMotionPref(): boolean {
-  const [reduced, setReduced] = useState<boolean>(() => prefersReducedMotion());
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-      return;
-    }
-    const mq = window.matchMedia(REDUCED_MOTION_QUERY);
-    const onChange = () => setReduced(mq.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-  return reduced;
+  return useMotionPref().motion === "reduced";
+}
+
+/**
+ * INERT stub, kept only so old imports do not break. Phase 6: the system
+ * `prefers-reduced-motion` query must NEVER gate motion again, so this
+ * always returns false. Do NOT re-implement it with matchMedia — the
+ * in-app choice in `useMotionPref()` is the only source of truth.
+ */
+export function prefersReducedMotion(): boolean {
+  return false;
 }
 
 /** Pick a spring's transition, or its reduced twin (short opacity fade). */
@@ -403,15 +504,19 @@ export function resolveVariants(
 }
 
 /**
- * Props for `<MotionConfig reducedMotion="user">` — wrap the app (or the
- * duel screen) in it so Motion's own components (layout animations,
- * AnimatePresence children) honour the OS setting even where Wave 2
- * forgets to pass `reduced` explicitly. This is a belt to the
- * resolveTransition/resolveVariants braces, not a replacement.
+ * Props for `<MotionConfig reducedMotion="never">` — wrap the app (or the
+ * duel screen) in it so Motion's own runtime NEVER re-imposes the OS
+ * `prefers-reduced-motion` setting behind the hook's back. Phase 5 used
+ * `"user"` here, which let the OS freeze Motion animations independently
+ * of `useReducedMotionPref()` — MoveButtons / StakeChips, which never even
+ * call the hook, were frozen by this prop alone. In-app Reduced still
+ * applies: every component picks its reduced twin explicitly through
+ * `resolveTransition` / `resolveVariants` / `idleProps` / `pressProps`
+ * gating on `useReducedMotionPref()`.
  * Usage: `<MotionConfig {...motionConfigProps}>…</MotionConfig>`
  * (import MotionConfig from "motion/react" at the call site).
  */
-export const motionConfigProps = { reducedMotion: "user" } as const;
+export const motionConfigProps = { reducedMotion: "never" } as const;
 
 /* ════════════════════════════════════════════════════════════════════════
    Gesture helpers — pure functions, no timers, no rAF (Apple §§5, 6, 9)

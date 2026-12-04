@@ -7,7 +7,7 @@
 // Route-level cache: at most one upstream call per 10 seconds; on upstream
 // failure serve the cache as "<provider>-cached". The 10s window is measured:
 // Jupiter returned HTTP 429 on 7% of polls at a 5s cadence
-// (verify/jupiter-band-analysis.log, 3 Dec 2026) — the client still polls
+// (Jupiter 429 measurement in verify/, 3 Dec 2026) — the client still polls
 // every 2s and gets cached values, and the freshness label shows the age,
 // so this stays honest.
 //
@@ -25,7 +25,8 @@ const COINGECKO_URL =
   "https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd";
 const CACHE_MS = 10000;
 // Upstream timeout: the Jupiter measurer saw one fetch hang for 142s
-// (verify/jupiter-band-analysis.log) — a hung request must never stall a
+// (Jupiter hang measurement in verify/, 3 Dec 2026) — a hung request
+// must never stall a
 // round, so both upstream fetches abort after ~3s and count as a provider
 // failure (fall through per existing logic).
 const UPSTREAM_TIMEOUT_MS = 3000;

@@ -29,16 +29,11 @@ import {
   type Winner,
 } from "./points";
 import {
-  computeAdaptiveBand,
-  DEFAULT_BAND_PCT,
   pctChange,
   providerOf,
-  rangeBand,
   resolveOutcome,
   usePriceFeed,
-  volatilityLabel,
   type PriceSource,
-  type RangeBand,
   type RoundTick,
 } from "./price";
 import {
@@ -125,18 +120,6 @@ export interface DuelGame {
   };
   /** Round-start price snapshot (null until the first tick of the round). */
   startPrice: number | null;
-  /** Guard band frozen from the round-start snapshot (null until snapshot). */
-  band: RangeBand | null;
-  /** The round's frozen band in % (null until snapshot) — this is the
-      number on the Guard button. Adaptive from the trailing 5-min median,
-      or the ±0.12% default when there is no history (§3). */
-  bandPct: number | null;
-  /** One-word volatility read of the band ("calm" / "steady" / "lively" /
-      "wild"), or "fallback" when the band is not adaptive (§3). */
-  bandLabel: string | null;
-  /** "adaptive" when the band came from trailing history, "fallback" when
-      it fell back to the last good band or the fixed ±0.12% (§3). */
-  bandSource: "adaptive" | "fallback" | null;
   /** Ticks that arrived during this round, on the round's locked source. */
   ticks: RoundTick[];
   /** Set at result start for the scene; cleared by onExchangeDone(). */
@@ -184,17 +167,6 @@ export function useDuelGame(): DuelGame {
   const [choice, setChoice] = useState<Move | "none">("none");
   const [lockedStake, setLockedStake] = useState<number | null>(null);
   const [snapshot, setSnapshot] = useState<number | null>(null);
-  /**
-   * The round's frozen Guard band (§3, adaptive). Computed ONCE at round
-   * start from the feed's trailing 5-min tick history, then never touched
-   * until the next round — the band on screen and the band resolveOutcome
-   * uses are always this one value.
-   */
-  const [bandInfo, setBandInfo] = useState<{
-    pct: number;
-    label: string;
-    source: "adaptive" | "fallback";
-  } | null>(null);
   const [lastResult, setLastResult] = useState<DuelResult | null>(null);
   const [exchange, setExchange] = useState<ExchangeEvent | null>(null);
   const [freshStartNote, setFreshStartNote] = useState(false);
@@ -215,20 +187,6 @@ export function useDuelGame(): DuelGame {
   const lastPollRef = useRef(0);
   const snapshotRef = useRef<number | null>(null);
   const roundSourceRef = useRef<PriceSource | null>(null);
-  /** The round's frozen band in % — the single value resolve() uses. */
-  const bandPctRef = useRef<number | null>(null);
-  /**
-   * Last adaptive band that was actually computed from history, with when
-   * it was computed. Survives round boundaries (unlike bandInfo): if the
-   * feed dies and the NEXT round has no trailing history, it falls back
-   * to this band, labelled "fallback" on screen — never a silent switch
-   * to a different number. Older than 10 min it is stale and the fixed
-   * ±0.12% default is used instead: a band from an hour ago is not a
-   * read on this market.
-   */
-  const lastGoodBandRef = useRef<{ pct: number; at: number } | null>(null);
-  /** A last-good band older than this is stale — use the fixed default. */
-  const LAST_GOOD_BAND_MAX_AGE_MS = 10 * 60 * 1000;
   const savedRef = useRef(saved);
   const choiceRef = useRef<Move | "none">("none");
   const lockedStakeRef = useRef<number | null>(null);
@@ -296,38 +254,14 @@ export function useDuelGame(): DuelGame {
 
   // ---- round-start snapshot: first price at/after t=0, frozen for round ---
   // One round, one source (§4.2a): the source is locked with the snapshot.
-  // The Guard band is frozen HERE too (§3, adaptive): computed once from
-  // the feed's trailing 5-min tick history, then never recomputed until
-  // the next round — the number on the Guard button and the number
-  // resolve() uses are the same frozen value. The effect fires on the
-  // first tick after the round opens; bandTicks at that moment already
-  // include that tick (recordTick sets price and bandTicks together).
+  // The effect fires on the first tick after the round opens. Resolve is
+  // a plain comparison against this snapshot (§4): end higher = Long
+  // wins, end lower = Short wins, end equal = draw.
   useEffect(() => {
     if (running && phase === "open" && snapshot === null && feed.price !== null) {
       setSnapshot(feed.price);
       snapshotRef.current = feed.price;
       roundSourceRef.current = feed.source;
-      const now = Date.now();
-      const computed = computeAdaptiveBand(feedRef.current.bandTicks, now);
-      let info: { pct: number; label: string; source: "adaptive" | "fallback" };
-      if (computed.adaptive) {
-        // Real trailing history: remember it as the last good band.
-        lastGoodBandRef.current = { pct: computed.pct, at: now };
-        info = { pct: computed.pct, label: volatilityLabel(computed.pct), source: "adaptive" };
-      } else {
-        // No trailing history (first ~5 min of a session, or history
-        // expired after a long stall): fall back to the last good band
-        // if it is fresh, else the fixed ±0.12% default — labelled
-        // "fallback" on screen either way (§3 feed-death edge).
-        const lastGood = lastGoodBandRef.current;
-        if (lastGood !== null && now - lastGood.at <= LAST_GOOD_BAND_MAX_AGE_MS) {
-          info = { pct: lastGood.pct, label: "fallback", source: "fallback" };
-        } else {
-          info = { pct: DEFAULT_BAND_PCT, label: "fallback", source: "fallback" };
-        }
-      }
-      bandPctRef.current = info.pct;
-      setBandInfo(info);
     }
   }, [running, phase, snapshot, feed.price, feed.source]);
 
@@ -348,11 +282,6 @@ export function useDuelGame(): DuelGame {
     setSnapshot(null);
     snapshotRef.current = null;
     roundSourceRef.current = null;
-    // The frozen band dies with the round; the next round computes its
-    // own at its start. lastGoodBandRef is NOT cleared — it is the
-    // feed-death fallback for the next round (§3).
-    setBandInfo(null);
-    bandPctRef.current = null;
     setLastResult(null);
     setExchange(null);
     feedRef.current.resetTicks();
@@ -370,11 +299,10 @@ export function useDuelGame(): DuelGame {
     }
     const start = snapshotRef.current ?? priceRef.current ?? 65;
     const finalPrice = priceRef.current ?? start;
-    // Resolve on the round's FROZEN band (§3) — never a live recompute,
-    // never the global default. If somehow no band was frozen (no tick
-    // ever arrived), the fixed ±0.12% default is the only honest value.
-    const bandPct = bandPctRef.current ?? DEFAULT_BAND_PCT;
-    const winMove: Winner = resolveOutcome(start, finalPrice, bandPct);
+    // Two moves (§4, Phase 6 Revised): end higher than the
+    // round-start snapshot = Long wins, end lower = Short wins, end
+    // exactly equal = draw.
+    const winMove: Winner = resolveOutcome(start, finalPrice);
     const picked = choiceRef.current;
     const stake = picked === "none" ? 0 : (lockedStakeRef.current ?? DEFAULT_STAKE);
     const calc = applyDuelRound(
@@ -418,7 +346,6 @@ export function useDuelGame(): DuelGame {
       startPrice: start,
       finalPrice,
       at: new Date().toISOString(),
-      bandPct,
       finishedOnFallback,
     };
     const resultData: DuelResult = {
@@ -489,7 +416,8 @@ export function useDuelGame(): DuelGame {
       if (bankruptcy.freshStart) setFreshStartNote(true);
       setLastResult(resultData);
       // Exchange event for the scene: win = you land it, lose = he lands
-      // it, draw = no pick — both step back, blades clash, no damage.
+      // it, draw = flat price or no pick — both step back, blades clash,
+      // no damage.
       const exchangeOutcome: ExchangeOutcome =
         calc.outcome === "win" ? "win" : calc.outcome === "loss" ? "lose" : "draw";
       exchangeNonceRef.current += 1;
@@ -566,8 +494,6 @@ export function useDuelGame(): DuelGame {
     setSnapshot(null);
     snapshotRef.current = null;
     roundSourceRef.current = null;
-    setBandInfo(null);
-    bandPctRef.current = null;
     setLastResult(null);
     setExchange(null);
     feedRef.current.resetTicks();
@@ -667,9 +593,6 @@ export function useDuelGame(): DuelGame {
   );
 
   const timeLeftMs = Math.max(0, ROUND_MS - elapsed);
-  // The Guard price band (low–high) is computed from the round-start
-  // snapshot and the round's FROZEN band pct — never a live value.
-  const band = snapshot !== null && bandInfo !== null ? rangeBand(snapshot, bandInfo.pct) : null;
   // The in-round price line is drawn only from ticks that arrived on the
   // round's locked source (§4.2d) — never an invented curve.
   const roundProvider = roundSourceRef.current
@@ -709,10 +632,6 @@ export function useDuelGame(): DuelGame {
       demo: feed.demo,
     },
     startPrice: snapshot,
-    band,
-    bandPct: bandInfo !== null ? bandInfo.pct : null,
-    bandLabel: bandInfo !== null ? bandInfo.label : null,
-    bandSource: bandInfo !== null ? bandInfo.source : null,
     ticks,
     exchange,
     lastResult,

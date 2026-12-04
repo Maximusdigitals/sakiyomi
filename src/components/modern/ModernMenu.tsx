@@ -27,13 +27,16 @@ import {
   resolveVariants,
   screenVariants,
   screenVariantsReduced,
+  useMotionPref,
   useReducedMotionPref,
 } from "../../lib/motion";
 import { color, type as typeScale } from "../../lib/design-tokens";
-import { ClockIcon, CoinsIcon, GuardIcon, HistoryIcon, PauseIcon, PlayIcon, StrikeHighIcon, StrikeLowIcon, SwordIcon } from "./icons";
+import { ClockIcon, CoinsIcon, HistoryIcon, PauseIcon, PlayIcon, StrikeHighIcon, StrikeLowIcon, SwordIcon } from "./icons";
 import ModernButton from "./ModernButton";
 import ModernEconomy from "./ModernEconomy";
+import { DAMAGE_LINE, DRAW_LINE } from "./MoveButtons";
 import { PriceTicker } from "../hud";
+import TugOfWarBar from "./TugOfWarBar";
 
 export interface ModernMenuProps {
   game: DuelGame;
@@ -48,19 +51,13 @@ const MOVE_ROWS = [
   {
     icon: StrikeHighIcon,
     kanji: "斬上",
-    name: "Strike High",
+    name: "Long",
     text: "you think SOL is going up.",
-  },
-  {
-    icon: GuardIcon,
-    kanji: "守",
-    name: "Guard",
-    text: "you think SOL stays almost still, inside the round's Guard band. The band follows the market (usually about ±0.05–0.15%), so read it fresh every round — it's on the Guard button. Guard hits only half as hard.",
   },
   {
     icon: StrikeLowIcon,
     kanji: "斬下",
-    name: "Strike Low",
+    name: "Short",
     text: "you think SOL is going down.",
   },
 ] as const;
@@ -69,6 +66,7 @@ export default function ModernMenu({ game, onPlay, onOpenHistory, pfpSrc = "void
   const [economyTab, setEconomyTab] = useState<"buy" | "cashout" | null>(null);
   const [pfpOk, setPfpOk] = useState(true);
   const reduced = useReducedMotionPref();
+  const { motion: motionPref, setMotion } = useMotionPref();
   const sealIdle = idleProps("breathe", reduced);
 
   const biggestHit =
@@ -147,6 +145,18 @@ export default function ModernMenu({ game, onPlay, onOpenHistory, pfpSrc = "void
           >
             SOLANA PERPS &amp; PREDICTION MARKETS HACKATHON
           </p>
+          {/* Phase 6 Revised (Track B): a thin gold rule under the title
+              block — the menu's one fresh ornament, same structure. */}
+          <div
+            aria-hidden="true"
+            style={{
+              margin: "14px auto 0",
+              width: 48,
+              height: 2,
+              borderRadius: 2,
+              background: color.gold,
+            }}
+          />
         </header>
 
         {/* ---------- Live ticker ---------- */}
@@ -189,7 +199,7 @@ export default function ModernMenu({ game, onPlay, onOpenHistory, pfpSrc = "void
             size="lg"
             onClick={onPlay}
             ariaLabel={game.running ? "Return to the duel" : "Fight — enter the duel"}
-            style={{ width: "100%", minHeight: 68, flexDirection: "column", gap: 2 }}
+            style={{ width: "100%", minHeight: 68, flexDirection: "column", gap: 2, borderRadius: 24 }}
           >
             <span style={{ fontSize: 24, fontWeight: 800, lineHeight: 1 }}>斬</span>
             <span
@@ -231,6 +241,71 @@ export default function ModernMenu({ game, onPlay, onOpenHistory, pfpSrc = "void
           )}
         </div>
 
+        {/* ---------- Movement — in-app motion switch (Phase 6) ----------
+            Plain words, default On. This is the ONLY thing that can still
+            the game: the phone's own Reduce Motion setting can no longer
+            freeze it silently. The choice is saved on this phone. */}
+        <section aria-label="Movement" style={sectionStyle}>
+          <h2 className="sk-eyebrow">Movement</h2>
+          <div className="sk-card" style={{ marginTop: 8, padding: 16 }}>
+            <p style={{ fontSize: typeScale.subhead.size, lineHeight: 1.35 }}>
+              On — the fight moves. Off — still images, no petals, no sway.
+            </p>
+            <div
+              role="group"
+              aria-label="Movement"
+              style={{ marginTop: 12, display: "flex", gap: 8 }}
+            >
+              {(
+                [
+                  { value: "fluid", label: "On — the fight moves" },
+                  { value: "reduced", label: "Off — still images" },
+                ] as const
+              ).map((opt) => {
+                const selected = motionPref === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    data-testid={`motion-toggle-${opt.value}`}
+                    aria-pressed={selected}
+                    onClick={() => setMotion(opt.value)}
+                    style={{
+                      flex: 1,
+                      minHeight: 48,
+                      padding: "10px 8px",
+                      borderRadius: 12,
+                      border: selected
+                        ? `2px solid ${color.vermillion}`
+                        : `1px solid ${color.hairline}`,
+                      background: selected ? color.vermillion : color.paperDeep,
+                      color: selected ? "#FDF6EC" : color.ink,
+                      fontSize: 14,
+                      fontWeight: 800,
+                      lineHeight: 1.25,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p
+              style={{
+                marginTop: 8,
+                fontSize: typeScale.caption.size,
+                lineHeight: 1.35,
+                color: color.inkSecondary,
+              }}
+            >
+              Your phone&apos;s own motion setting can&apos;t freeze the game —
+              this switch is the only thing that stills it, and it stays how
+              you left it.
+            </p>
+          </div>
+        </section>
+
         {/* ---------- Your record ---------- */}
         <section aria-label="Your record" style={sectionStyle}>
           <h2 className="sk-eyebrow">Your record</h2>
@@ -270,6 +345,19 @@ export default function ModernMenu({ game, onPlay, onOpenHistory, pfpSrc = "void
                 </span>
               </div>
             ))}
+          </div>
+          {/* Phase 6 Revised (Track B): the duel at a glance — the same
+              single tug-of-war bar the duel HUD shows, so the menu
+              teaches the mechanic before the first round. */}
+          <div className="sk-card" style={{ marginTop: 8, padding: "12px 14px 10px" }}>
+            <TugOfWarBar
+              playerLife={game.playerLife}
+              enemyLife={game.enemyLife}
+              tone="light"
+            />
+            <p style={{ marginTop: 6, fontSize: typeScale.caption.size, lineHeight: 1.35, color: color.inkSecondary, textAlign: "center" }}>
+              One bar, two lives — it shifts as damage lands.
+            </p>
           </div>
         </section>
 
@@ -321,10 +409,11 @@ export default function ModernMenu({ game, onPlay, onOpenHistory, pfpSrc = "void
             >
               <p>One round lasts 30 seconds. Pick before the last 5 — then your move is locked in.</p>
               <p>
-                <span style={{ fontWeight: 800 }}>Your life IS your points.</span> A right
-                call slashes him; a wrong call costs you your stake. Drain his life
-                to zero and you win the duel — +100 life, fresh opponent.
+                <span style={{ fontWeight: 800 }}>Your life IS your points.</span>{" "}
+                {DAMAGE_LINE} Drain his life to zero and you win the duel —
+                +100 life, fresh opponent.
               </p>
+              <p>{DRAW_LINE}</p>
               <p>Lose all your life and you start again at 1,000. You are never stuck, and you never pay.</p>
             </div>
           </div>

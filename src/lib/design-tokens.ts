@@ -94,26 +94,9 @@ export const state = {
   /** Demo data: vermillion stamp — honest, never hidden. */
   demo: "#C73E2C",
   demoSoft: "#F6DFD8",
-  /** Guard volatility reads (adaptive band label → tint). */
-  calm: "#0F7A5C",
-  steady: "#5A4632",
-  lively: "#B7791F",
-  wild: "#C73E2C",
-  fallback: "#8A7A63",
 } as const;
 
 export type StateName = keyof typeof state;
-
-/** Volatility label → state colour, for the Guard button's one-word read.
- *  "fallback" means the band is the last good band or the fixed ±0.12%,
- *  never a silent switch — the label says so. */
-export const volatilityColor: Record<string, string> = {
-  calm: state.calm,
-  steady: state.steady,
-  lively: state.lively,
-  wild: state.wild,
-  fallback: state.fallback,
-};
 
 /** Radii — modern soft. Nothing below 12px; interactive controls are
  *  pills or large cards. The 2px boxes are gone for good. */

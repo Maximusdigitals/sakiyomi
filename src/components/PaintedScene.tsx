@@ -31,7 +31,7 @@
    tapered brush shapes, already in screen orientation — the scene
    scales and fades them, NEVER rotates them. Arc colour is the
    variant's own arcColor, so every variant reads differently in a still.
-   Pose images swap per outcome (strike / guard / recoil slots in
+   Pose images swap per outcome (strike / block / recoil slots in
    src/lib/painted-poses.ts); a pose that was never generated falls back
    to the idle image BY DESIGN and the hit still reads via knockback +
    flinch + flash. Reduced motion: static pose swaps only — no arcs, no
@@ -372,7 +372,7 @@ export default function PaintedScene({
       setPlayerPose("idle");
       setOppPose("strike");
     } else {
-      setPlayerPose("guard");
+      setPlayerPose("block");
       setOppPose("strike");
     }
     const t = setTimeout(() => {
@@ -409,7 +409,7 @@ export default function PaintedScene({
       setPlayerPose("idle"); // no player-recoil art: idle + flinch carries it
       setOppPose("strike");
     } else {
-      setPlayerPose("guard");
+      setPlayerPose("block");
       setOppPose("strike");
     }
 

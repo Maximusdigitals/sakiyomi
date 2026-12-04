@@ -16,6 +16,28 @@ coordinator runs. No accounts, no paid services, no Vercel.
 **Tue 8 Dec 2026, 22:00 WAT**. Do not push changes after the deadline until
 results are out, same rule as StockSplit.
 
+**Update 4 Dec 2026 (~09:00 WAT) — PHASE 6 FIX, INDEPENDENT RE-VERIFICATION (deploy-prep pass). THIS IS NOW THE BUILD TO PUSH — the Phase 6 build (`N4ILyYFQ6oxTWUafj_GoZ`) is superseded; do not push it.** The fix worker's arc dial-down (thin 0.86–1.05 crescent, sector 0.3×arc, ghosts 1.1×/1.2× at 0.12×/0.06×, ribbon outer 30% at 0.25) was re-verified from scratch by an independent re-verifier (frames + logs in `verify/phase6-reverify/`, scripts `reverify-loop.mjs`, `capture-arcs-raf.mjs`, `capture-draw-loseoverhead.mjs`, `capture-draw-clash.mjs`):
+- Normal production build: exit 0 (`rm -rf .next`, `tsc --noEmit` clean); export build (`GITHUB_PAGES=true`, base `/sakiyomi/`, route-removal procedure): exit 0, **`out/` 34 files, 2.3 MB, build id `DFsplGP8pBOFuCsTgMvst`** (supersedes `N4ILyYFQ6oxTWUafj_GoZ`); api route restored sha256-verified (`0f4ab44670c84eba69d01b38b393e1538af7501f845eb5e9689a1f6a253dcb84` — same hash before removal and after restore; NOTE: the task brief cited the older Phase B hash `b43f29…d3d2a`, which predates the Phase 6 route change — the current checklist already records `0f4ab4…`, and the file is byte-identical across the backup/restore round-trip); normal server build re-run afterwards, exit 0 (build id `Icwxa221os02-sMId_BaL`).
+- Secrets: 0 `COINGECKO_API_KEY` name hits in client bundles/`out/`, 0 key-value hits anywhere in `.next/`/`out/`, 0 `NEXT_PUBLIC_*`, 0 real `window.__duel` hooks (only a comment mentions it; the `__sakiyomiScene` debug probe is pre-existing and is what the verification scripts read). `verify/phase6/motion-switch.mjs` confirmed deleted; 0 "Pick Guard" hits in `verify/phase6/capture-win.mjs`.
+- Arc fix — VERIFIED by fresh frames + measurements: thin tapered brush strokes in every strike frame (win-rising blue, lose-horizontal teal, draw-clash-rising gold, lose-overhead purple), fighters visible through/around the arc, torii never covered, settled result state arc-free (probe `exchangeActive=false, arc=0, beat=none` at +3s). Fighter-band measurement (y 380–620): old charge 18,370 slash-px / max run 181 (gold fan) → new charge 10,249–16,816 / max run 69–80 (idle floor 9,941 / 73). Trace peak arc per beat across 9 exchanges: charge 0, strike 0.42–0.66, defend 0.10–0.33, struggle 0, resolve 0. **Lose-overhead purple: the fix worker's low-contrast observation is CONFIRMED** (purple_px 320 vs idle floor ~270–318 — a faint crescent, visible but pale against the arena/kimono); it does not hide the fighter and no colours were changed (per instructions). Polish note for a later pass, not a deploy blocker.
+- Math suite (2-move, REAL mode): **67/67 PASS**.
+- 390px hygiene: menu / duel idle+locked / economy buy+cashout tabs / history / paused / loading / demo — no horizontal overflow (`scrollWidth` 390 everywhere), all tap targets ≥44px. (Two of my own script's clicks initially missed — history close, cash-out tab — re-probed properly: both work; not app defects.)
+- Playable loop (live feed): WIN, LOSS, DRAW all seen in 3 rounds; resolve math exact each time (stake 50: win opp −50, loss you −50, draw unchanged); pause/resume zero drift (`:21` → 5s paused → `:21`); price live on screen (`SOL $66.80 · Jupiter · just now`, no demo badge); demo fallback (all live sources blocked) shows the honest badge and the duel still resolves (demo win `Started $64.96 → ended $65.09`).
+- Motion matrix: 28/29 on the first run; the single FAIL (`[reduce/fluid] torso Δ=0.0012` vs 0.002 threshold) was re-probed with dense sampling — torso range 0.0597 over 12s (clean sine 0.970–1.030) in BOTH OS modes, so it was a sampling-phase artefact, not a dead effect. Petals fall 402–411px/3s (Fluid) / 0 rendered (Reduced), mist + backdrop drift present (Fluid) / absent (Reduced), press state 0.97 scale under OS reduce + Fluid. The motion toggle works after the DuelScene fix.
+- **Manifests regenerated from scratch this pass (main 60 paths, gh-pages 33 paths)** — same counts as Phase 6 (same file set), new build id inside, NUL-delimited ending in NUL, every path exists, zero forbidden paths, no duplicates. gh-pages carries the 8 `painted/*.jpg` incl. `fighter-player-block.jpg`, no `guard.jpg` anywhere in either manifest or `out/`.
+- Export served locally under `/sakiyomi/` and re-run (`verify/deploy/verify-export.mjs`): **11/11 PASS** — menu renders, no failed local assets, `/api/price` 404s as designed, client-direct Jupiter live from the page (SOL $66.36 · Jupiter, no demo badge), duel runs with live price ticking (SOL $66.39 · Jupiter, Round 1 `:25`).
+- Independent re-verification verdict: **PASS (deploy-ready, push can proceed)**. Two items the pusher must know (unchanged from Phase 6):
+  1. **⚠️ `push-files` REJECTS JPEGs (proven in Phase 5).** The gh-pages manifest still carries the 8 `painted/*.jpg` binaries — the push coordinator must strip them from the `push-files` run and upload them via the GitHub web UI (same as `void-pfp.jpg`, step 8).
+  2. **⚠️ STALE FILE ON LIVE `gh-pages` — MUST BE DELETED EXPLICITLY.** `painted/fighter-player-guard.jpg` (renamed to `painted/fighter-player-block.jpg` in Phase 6) must be explicitly deleted from BOTH branches — a manifest-only push will NOT remove it.
+
+**Update 4 Dec 2026 (~07:30 WAT) — PHASE 6 REVISED (deploy-prep pass, INDEPENDENT VERIFICATION). SUPERSEDED by the 09:00 WAT fix build above (`DFsplGP8pBOFuCsTgMvst`); do not push build `N4ILyYFQ6oxTWUafj_GoZ`.** Two-move rules (Long/Short only, Guard + adaptive band retired), fullscreen hybrid scene (Three.js fighters in ink-wash, painted cyclorama) + floating UI (two absolute layers, single tug-of-war life bar), in-app motion switch (OS Reduce Motion can no longer freeze the game). Verified from scratch by the independent verifier (see `verify/phase6/p6-verify/`, scripts `p6-motion-matrix.mjs`, `p6-loop.mjs`):
+- Normal production build: exit 0 (`tsc --noEmit` clean); export build (`GITHUB_PAGES=true`, base `/sakiyomi/`, route-removal procedure): exit 0, **`out/` 34 files, 2.3 MB, build id `N4ILyYFQ6oxTWUafj_GoZ`** (supersedes `SLSIu_A5Byz6H9G1NNHd8`); api route restored sha256-verified (`0f4ab44670c84eba69d01b38b393e1538af7501f845eb5e9689a1f6a253dcb84`, unchanged); normal server build re-run afterwards, exit 0 (build id `LSRXb2Up1-O_FjiSc_S7A`).
+- **Manifests regenerated from scratch this pass (main 60 paths, gh-pages 33 paths)** — new vs Phase 5: +`src/components/HybridScene.tsx`, +`src/lib/combat-variants.ts`; gh-pages: `painted/fighter-player-guard.jpg` → `painted/fighter-player-block.jpg`, new build id inside. No `.env` / `node_modules` / `.next` / `verify/` / `design-refs/` / `void-pfp.jpg` / `*.tsbuildinfo` entries; `out/` carries 0 key-name hits, 0 `NEXT_PUBLIC_`, 0 guard references. `out/` was `rm -rf`'d before the export build so no stale file survives locally.
+- Export served locally under `/sakiyomi/` and re-run (`verify/deploy/verify-export.mjs`): **11/11 PASS** — menu renders, no failed local assets, `/api/price` 404s as designed, client-direct Jupiter live from the page (SOL $67.49 · Jupiter, no demo badge), duel runs with live price ticking (SOL $67.54 · Jupiter, Round 1 `:25`).
+- Independent verification verdict: **PASS-WITH-FIXES** (full report in the gate handoff). The game is deploy-ready; the fix list is small and does not block the push, but the push coordinator must read it before pushing. Two items the pusher must know:
+  1. **⚠️ STALE FILE ON LIVE `gh-pages` — MUST BE DELETED EXPLICITLY.** The live `gh-pages` branch still carries `painted/fighter-player-guard.jpg` (renamed to `painted/fighter-player-block.jpg` in this build). A manifest-only `push-files` run will **NOT** delete it — per `snapshot-push.md`, omitting a deleted tracked file leaves its GitHub copy in place. The push must include an explicit deletion of `painted/fighter-player-guard.jpg` on `gh-pages` (snapshot delete entry, or delete the file in the GitHub web UI / API), then verify after push that `painted/fighter-player-guard.jpg` 404s while `painted/fighter-player-block.jpg` 200s. Same check on `main` for `public/painted/fighter-player-guard.jpg` if it was ever pushed there.
+  2. The gh-pages manifest still carries the 8 `painted/*.jpg` binaries (plus the excluded `void-pfp.jpg`, web-UI upload per step 8) — the binary flag from Phase 5 stands; confirm `push-files` accepts JPEGs before pushing.
+
 ## What this pass changed (so the pusher knows what is in the snapshot)
 
 1. **Live prices on static Pages — SOLVED, client-direct path** (`src/lib/price.ts`).
@@ -194,7 +216,7 @@ find . -type f -not -name 'void-pfp.jpg' \
   see the Phase 5 binary flag): `cd out && find . -type f -exec file {} \;`
   must show only 9 JPEGs as non-text (8 `painted/*` + `void-pfp.jpg`),
   with `void-pfp.jpg` the excluded one.
-- Spot-check the counts: main = 58 paths; gh-pages = 33 paths.
+- Spot-check the counts: main = 60 paths (Phase 6 Revised; was 58 at Phase 5); gh-pages = 33 paths.
 
 ### 4. Push `main` (first)
 ```bash
@@ -220,7 +242,7 @@ advance the record on a failed/rejected/uncertain write.
 ### 6. Push `gh-pages`
 ```bash
 github push-files --owner Maximusdigitals --repo sakiyomi --branch gh-pages \
-  --message "Deploy Sakiyomi Perps to GitHub Pages (static export, build SLSIu_A5Byz6H9G1NNHd8)" \
+  --message "Deploy Sakiyomi Perps to GitHub Pages (static export, build DFsplGP8pBOFuCsTgMvst)" \
   --source-dir /home/hatch/workspace/hackathon-starter/samurai-duel/out \
   --paths-file /home/hatch/workspace/hackathon-starter/sakiyomi-gh-pages-manifest.txt
 ```
@@ -262,7 +284,7 @@ curl -s -o /dev/null -w "entry %{http_code}\n" https://maximusdigitals.github.io
 curl -s -o /dev/null -w "favicon %{http_code}\n" https://maximusdigitals.github.io/sakiyomi/favicon.svg
 curl -s -o /dev/null -w "pfp %{http_code}\n" https://maximusdigitals.github.io/sakiyomi/void-pfp.jpg
 # one JS chunk — take the exact <build-id> path from the gh-pages manifest
-curl -s -o /dev/null -w "chunk %{http_code}\n" "https://maximusdigitals.github.io/sakiyomi/_next/static/SLSIu_A5Byz6H9G1NNHd8/_buildManifest.js"
+curl -s -o /dev/null -w "chunk %{http_code}\n" "https://maximusdigitals.github.io/sakiyomi/_next/static/DFsplGP8pBOFuCsTgMvst/_buildManifest.js"
 # the API route must 404 — there is no server on Pages (this is expected)
 curl -s -o /dev/null -w "api/price %{http_code} (expect 404)\n" https://maximusdigitals.github.io/sakiyomi/api/price
 # the feed itself is alive (independent of the site)

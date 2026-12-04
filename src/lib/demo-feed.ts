@@ -23,7 +23,7 @@ const DEMO_SEED = 65;
 /**
  * Random walk: each 2s tick moves ±0.02%–0.15%, with an occasional
  * ±0.4% jump so rounds can actually resolve above/below sometimes.
- * Clamped to a sane band so the walk never runs away.
+ * Clamped to a sane range so the walk never runs away.
  */
 export function createDemoFeed(seed?: number): DemoFeed {
   let price = typeof seed === "number" && seed > 0 ? seed : DEMO_SEED;

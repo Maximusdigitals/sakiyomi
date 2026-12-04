@@ -14,7 +14,7 @@
    back-print sits on the player's back (fraction of frame height).
 
    POSE STATUS (2026-12-03 19:37 WAT — all 4 generated poses LIVE):
-     player-strike, player-guard, opponent-strike, opponent-recoil:
+     player-strike, player-block, opponent-strike, opponent-recoil:
        real art, wired in. NO idle fallback for these slots.
      Re-rolled 2026-12-03 ~21:00 WAT (v2, clearly better than v1):
      player-strike now has the idle's topknot (was a flowing ponytail
@@ -22,7 +22,7 @@
      (was cropped at the right edge). kanjiTop for the new strike is
      0.37 (the v2 back sits lower in its frame); feet fractions were
      re-measured from the v2 crops and are unchanged (0.906 / 0.955).
-     player-recoil, opponent-guard: NO such art was generated — these
+     player-recoil, opponent-block: NO such art was generated — these
        slots fall back to the idle image BY DESIGN, and the hit still
        reads through the knockback / flinch / flash transform. Do not
        treat that fallback as a missing file.
@@ -30,8 +30,8 @@
    `src` at it — no scene rework needed. The scene also falls back to
    the idle image at runtime if a pose image fails to load (onError). */
 
-export type PlayerPose = "idle" | "strike" | "guard" | "recoil";
-export type OpponentPose = "idle" | "strike" | "recoil" | "guard";
+export type PlayerPose = "idle" | "strike" | "block" | "recoil";
+export type OpponentPose = "idle" | "strike" | "recoil" | "block";
 
 export interface PoseDef {
   /** Relative public path, e.g. "painted/fighter-player-idle.jpg". */
@@ -55,7 +55,7 @@ export const OPPONENT_ASPECT = 560 / 872;
 export const PLAYER_POSES: Record<PlayerPose, PoseDef> = {
   idle: { src: "painted/fighter-player-idle.jpg", feetFrac: 0.976, kanjiTop: 0.3, kanjiX: 0.5 },
   strike: { src: "painted/fighter-player-strike.jpg", feetFrac: 0.906, kanjiTop: 0.37, kanjiX: 0.48 },
-  guard: { src: "painted/fighter-player-guard.jpg", feetFrac: 0.882, kanjiTop: 0.37, kanjiX: 0.5 },
+  block: { src: "painted/fighter-player-block.jpg", feetFrac: 0.882, kanjiTop: 0.37, kanjiX: 0.5 },
   // No player-recoil art was generated: idle + knockback/flinch/flash.
   recoil: { src: "painted/fighter-player-idle.jpg", feetFrac: 0.976, kanjiTop: 0.3, kanjiX: 0.5, isIdleFallback: true },
 };
@@ -71,8 +71,8 @@ export const OPPONENT_POSES: Record<OpponentPose, PoseDef> = {
     // so the tip stays comfortably clear of the edge.
     imgShiftX: -0.03,
   },
-  // No opponent-guard art was generated: idle + step-back transform.
-  guard: { src: "painted/fighter-opponent-idle.jpg", feetFrac: 0.989, isIdleFallback: true },
+  // No opponent-block art was generated: idle + step-back transform.
+  block: { src: "painted/fighter-opponent-idle.jpg", feetFrac: 0.989, isIdleFallback: true },
 };
 
 export const ARENA_BACKDROP_SRC = "painted/arena-backdrop.jpg";

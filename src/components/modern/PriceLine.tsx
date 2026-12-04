@@ -7,7 +7,7 @@
  * (never an invented curve), same as phase 3. Labels live in their own
  * 20px strip ABOVE the 48px chart (phase-3 microfix, preserved): the
  * old absolute overlay sat on the SVG, so the line struck through the
- * "Start $X / Now $Y" text at 390px. The box is 68px in every state
+ * "Start $X / Now $Y" text at 390px. The box is 48px in every state
  * (empty included) so the footer never shifts when the first tick lands.
  *
  * Restyle only: frosted `.sk-price-line` card (16px radius, hairline),
@@ -18,6 +18,11 @@
  * never hidden.
  *
  * Same input as before: `game: DuelGame`.
+ *
+ * Phase 6 compact: the box is 48px in every state (was 68px) — labels
+ * in their own 16px strip ABOVE the 32px chart. Same 48px in every
+ * state (empty included) so the footer never shifts when the first
+ * tick lands.
  */
 
 import type { DuelGame } from "../../lib/duel";
@@ -73,13 +78,13 @@ export function PriceTicker({ game }: { game: DuelGame }) {
         alignItems: "center",
         justifyContent: "center",
         gap: 6,
-        fontSize: 13,
+        fontSize: 12,
         fontWeight: 700,
         lineHeight: 1.35,
         color: tone === "stale" ? color.vermillion : color.ink,
       }}
     >
-      <ClockIcon size={16} />
+      <ClockIcon size={15} />
       {text}
     </span>
   );
@@ -94,13 +99,13 @@ export function ModernPriceLine({ game }: { game: DuelGame }) {
         className="sk-price-line"
         style={{
           display: "flex",
-          height: 68,
+          height: 48,
           alignItems: "center",
           justifyContent: "center",
           padding: "0 12px",
         }}
       >
-        <span style={{ fontSize: 13, color: color.inkSecondary }}>
+        <span style={{ fontSize: 12, color: color.inkSecondary }}>
           Price line starts with the first tick…
         </span>
       </div>
@@ -111,7 +116,7 @@ export function ModernPriceLine({ game }: { game: DuelGame }) {
   const max = Math.max(...prices);
   const span = max - min;
   const W = 300;
-  const H = 48;
+  const H = 32;
   const x = (i: number) =>
     ticks.length === 1 ? W / 2 : (i / (ticks.length - 1)) * W;
   const y = (p: number) =>
@@ -122,11 +127,11 @@ export function ModernPriceLine({ game }: { game: DuelGame }) {
   const first = ticks[0];
   const last = ticks[ticks.length - 1];
   return (
-    <div className="sk-price-line" style={{ height: 68, overflow: "hidden" }}>
+    <div className="sk-price-line" style={{ height: 48, overflow: "hidden" }}>
       <div
         style={{
           display: "flex",
-          height: 20,
+          height: 16,
           alignItems: "center",
           justifyContent: "space-between",
           gap: 8,
@@ -162,7 +167,7 @@ export function ModernPriceLine({ game }: { game: DuelGame }) {
           </span>
         ) : null}
       </div>
-      <div style={{ position: "relative", height: 48 }}>
+      <div style={{ position: "relative", height: 32 }}>
         <svg
           viewBox={`0 0 ${W} ${H}`}
           preserveAspectRatio="none"
@@ -215,7 +220,9 @@ export function ModernPriceBlock({ game }: { game: DuelGame }) {
   return (
     <div>
       <ModernPriceLine game={game} />
-      <p style={{ marginTop: 6, textAlign: "center" }}>
+      {/* lineHeight 1.35 + fontSize 12 on the <p> itself: without it the
+          <p>'s 16px strut made this line 24px tall instead of 16px. */}
+      <p style={{ marginTop: 3, textAlign: "center", fontSize: 12, lineHeight: 1.35 }}>
         <PriceTicker game={game} />
       </p>
     </div>

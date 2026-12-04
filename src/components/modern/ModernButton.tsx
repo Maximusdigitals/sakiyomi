@@ -15,7 +15,9 @@
  * with hairline), ghost (translucent over the dark arena), icon (44px
  * round, for close / pause). All tap targets are >= 44px. Disabled is
  * 0.45 opacity with no press scale. Reduced motion: no press scale at
- * all (MotionConfig reducedMotion="user" + the whileTap drop below).
+ * all (only when the user chose Reduced in the in-app Movement switch —
+ * the whileTap drop below; MotionConfig is reducedMotion="never" since
+ * Phase 6 so the OS setting can never kill the press state).
  */
 
 import type { CSSProperties, ReactNode } from "react";

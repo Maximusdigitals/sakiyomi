@@ -38,10 +38,16 @@ import {
 import { CloseIcon } from "./icons";
 import { MOVE_NAMES } from "./MoveButtons";
 
-function outcomeLabel(outcome: HistoryEntry["outcome"]): string {
-  if (outcome === "win") return "Win";
-  if (outcome === "loss") return "Loss";
-  return "No move";
+/**
+ * Outcome chip label. A draw is two different plain-words stories:
+ * flat price with a pick ("Draw") vs no pick at all ("No move") — the
+ * history entry's `choice` tells them apart (Worker E contract:
+ * outcome "draw" fires on flat price too, not only no-pick).
+ */
+function outcomeLabel(h: HistoryEntry): string {
+  if (h.outcome === "win") return "Win";
+  if (h.outcome === "loss") return "Loss";
+  return h.choice === "none" ? "No move" : "Draw";
 }
 
 function outcomeChipClass(outcome: HistoryEntry["outcome"]): string {
@@ -226,7 +232,7 @@ export default function HistorySheet({
                       }}
                     >
                       <span className={`sk-chip ${outcomeChipClass(h.outcome)}`}>
-                        {outcomeLabel(h.outcome)}
+                        {outcomeLabel(h)}
                       </span>
                       <span>
                         {h.choice === "none"

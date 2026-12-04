@@ -196,7 +196,7 @@
 
 /* --- Chips ----------------------------------------------------------- */
 
-/* Small pill: ticker, band label, state badges. Icon + plain words. */
+/* Small pill: ticker, state badges. Icon + plain words. */
 .sk-chip {
   display: inline-flex;
   align-items: center;
@@ -244,6 +244,13 @@
 }
 /* Dark-track variants for life bars floating over the arena. */
 .sk-life-on-dark { background: rgba(247, 241, 227, 0.18); }
+
+/* --- Tug-of-war life bar (Phase 6 Revised, Track B) ------------------ */
+/* The two fills + the divider marker ride the balance point: width (and
+   left) animate on the default spring, never a hard step. */
+.sk-tug-fill {
+  transition: width 400ms var(--sk-ease-out), left 400ms var(--sk-ease-out);
+}
 
 /* --- Seals & stamps -------------------------------------------------- */
 
@@ -542,7 +549,7 @@
 }
 @keyframes painted-petal-fall {
   from { transform: translate3d(0, -24px, 0) rotate(0deg); }
-  to { transform: translate3d(var(--sway, 12px), 480px, 0) rotate(var(--rot, 320deg)); }
+  to { transform: translate3d(var(--sway, 12px), 880px, 0) rotate(var(--rot, 320deg)); }
 }
 
 /* Idle breathing on the fighters (scale only, transform-origin at feet). */
@@ -697,40 +704,98 @@
 /* --- Reduced motion ---------------------------------------------------- */
 /* Apple HIG: replace slides/springs with short opacity cross-fades.
    Drop overshoot entirely. Keep colour/opacity changes that aid
-   comprehension (e.g. the countdown turning vermillion). */
+   comprehension (e.g. the countdown turning vermillion).
+   Phase 6: this applies ONLY when the user chose "Off" in the in-app
+   Movement switch. The OS prefers-reduced-motion query must NEVER gate
+   this — it froze the whole game on Maxwell's iPhone (see
+   verify/phase6/motion-diagnosis.md). The hook mirrors the choice onto
+   <html data-motion="reduced">. */
 
-@media (prefers-reduced-motion: reduce) {
-  .sk-rise,
-  .sk-shake,
-  .sk-countdown-hot {
-    animation: none;
-  }
-  .sk-rise { opacity: 1; transform: none; }
-  .sk-btn,
-  .sk-tab,
-  .sk-amount,
-  .sk-press,
-  .sk-life-fill-you,
-  .sk-life-fill-ronin {
-    transition-duration: 150ms;
-    transition-timing-function: ease-out;
-  }
-  .sk-btn:active,
-  .sk-tab:active,
-  .sk-amount:active,
-  .sk-press:active {
-    transform: none;
-  }
-  /* Phase 5: painted scene goes fully static — no Ken Burns, no mist,
-     no petals, no breathing. The scene still swaps poses on exchanges. */
-  .painted-kenburns,
-  .painted-mist,
-  .painted-breathe {
-    animation: none;
-  }
-  .painted-petal,
-  .painted-mist {
-    display: none;
-  }
-  .painted-breathe { transform: none; }
+[data-motion="reduced"] .sk-rise,
+[data-motion="reduced"] .sk-shake,
+[data-motion="reduced"] .sk-countdown-hot {
+  animation: none;
+}
+[data-motion="reduced"] .sk-rise { opacity: 1; transform: none; }
+[data-motion="reduced"] .sk-btn,
+[data-motion="reduced"] .sk-tab,
+[data-motion="reduced"] .sk-amount,
+[data-motion="reduced"] .sk-press,
+[data-motion="reduced"] .sk-life-fill-you,
+[data-motion="reduced"] .sk-life-fill-ronin,
+[data-motion="reduced"] .sk-tug-fill {
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+[data-motion="reduced"] .sk-btn:active,
+[data-motion="reduced"] .sk-tab:active,
+[data-motion="reduced"] .sk-amount:active,
+[data-motion="reduced"] .sk-press:active {
+  transform: none;
+}
+/* Phase 5: painted scene goes fully static — no Ken Burns, no mist,
+   no petals, no breathing. The scene still swaps poses on exchanges.
+   (Phase 6: only under the in-app Reduced choice, never the OS query.) */
+[data-motion="reduced"] .painted-kenburns,
+[data-motion="reduced"] .painted-mist,
+[data-motion="reduced"] .painted-breathe {
+  animation: none;
+}
+[data-motion="reduced"] .painted-petal,
+[data-motion="reduced"] .painted-mist {
+  display: none;
+}
+[data-motion="reduced"] .painted-breathe { transform: none; }
+
+/* --- Phase 6: hybrid scene -------------------------------------------- */
+/* Own `hybrid-*` classes, gated ONLY by the in-app motion choice
+   (HybridScene renders petals/mist/drift only when fluid). They are
+   deliberately NOT in the media-query / [data-motion="reduced"] blocks
+   above: the OS setting must never freeze this scene again. All motion
+   is transform / opacity only. */
+
+.hybrid-arena { background: #e6ddc6; }
+
+/* Painted backdrop: very slow drift so the arena feels alive at rest. */
+.hybrid-backdrop-drift {
+  animation: hybrid-backdrop-drift 44s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes hybrid-backdrop-drift {
+  from { transform: scale(1.03) translate(0, 0); }
+  to { transform: scale(1.08) translate(-1.2%, -1%); }
+}
+
+/* Mist wash drifting across the ring (DOM layer, above the canvas). */
+.hybrid-mist {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  top: 16%;
+  height: 40%;
+  background: linear-gradient(90deg, transparent, rgba(247, 241, 227, 0.32), transparent);
+  animation: hybrid-mist 24s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes hybrid-mist {
+  from { transform: translateX(-6%); }
+  to { transform: translateX(6%); }
+}
+
+/* Falling sakura petals (DOM layer, transform-only, 12 petals).
+   7-16s per fall: a petal crosses the visible arena in seconds, and
+   several are mid-fall in any 3s glance — the Phase 5 "petals don't
+   fall" failure must be visible-or-not at a glance, not on a stopwatch. */
+.hybrid-petal {
+  position: absolute;
+  top: -24px;
+  border-radius: 60% 40% 60% 40%;
+  background: #f2a7c3;
+  opacity: 0.85;
+  animation: hybrid-petal-fall linear infinite;
+  will-change: transform;
+}
+@keyframes hybrid-petal-fall {
+  from { transform: translate3d(0, -24px, 0) rotate(0deg); }
+  to { transform: translate3d(var(--sway, 12px), 880px, 0) rotate(var(--rot, 320deg)); }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-/* Sakiyomi Perps — full build page (Phase 4B: modern UI + adaptive band).
+/* Sakiyomi Perps — full build page (Phase 6 Revised: two moves, Long / Short).
    Screens: loading (once per page load) → menu (home) → duel.
    The duel hook (src/lib/duel.ts) is safe to mount while the menu shows:
    the price feed ticks, but no rounds run until startDuel().
@@ -14,8 +14,9 @@
    Phase 4B wiring (DESIGN-DIRECTION.md §5), one screen at a time:
    menu → ModernMenu (owns the economy sheet; Past rounds opens the
    history sheet mounted here), HUD → ModernHud, footer → the new
-   ModernDuelControls (ModernPriceBlock + MoveButtons with the frozen
-   adaptive Guard band + StakeChipsForGame + attribution line),
+   ModernDuelControls (ModernPriceBlock + MoveButtons with the
+   round-start price as the line to beat + StakeChipsForGame +
+   attribution line),
    result → ModernResultBanner (duel-won line + fresh-start note live
    inside it), loading → ModernLoading, history → HistorySheet.
    NOT mounted, deliberately: ModernPauseMenu (no pause trigger exists
@@ -28,11 +29,18 @@
    verifier confirms — do not delete them yet. ModernMenu still imports
    PriceTicker from ../hud, so hud.tsx is live code either way.
    DuelScene is replaced by PaintedScene (Phase 5): the same exchange
-   contract, painted ink-wash art instead of the Three.js arena. */
+   contract, painted ink-wash art instead of the Three.js arena.
+   Phase 6: HybridScene replaces PaintedScene — the Three.js fighters
+   return, dressed painterly (see HybridScene.tsx).
+   Phase 6 REVISED (Track A, 2026-12-04 07:29 WAT): the duel scene is the
+   FULLSCREEN background layer — it fills the whole screen edge to edge
+   and the HUD / controls float on top of it (Track B owns the floating
+   UI). Two moves only now (LONG / SHORT); the rules
+   rewrite is a separate worker's job, not this file's. */
 
 import { useCallback, useState } from "react";
 import { useDuelGame } from "../lib/duel";
-import PaintedScene from "../components/PaintedScene";
+import HybridScene from "../components/HybridScene";
 import ModernLoading from "../components/modern/ModernLoading";
 import ModernMenu from "../components/modern/ModernMenu";
 import ModernHud from "../components/modern/ModernHud";
@@ -105,36 +113,57 @@ export default function Page() {
   const playerLifePct = Math.max(0, Math.min(100, (game.playerLife / 1000) * 100));
   const enemyLifePct = Math.max(0, Math.min(100, (game.enemyLife / 500) * 100));
 
+  // TRACK B — floating UI layout (Phase 6 revised). The scene is the
+  // FULLSCREEN background layer (absolute inset-0, Track A owns that
+  // mount block below — do not touch its scene props). The UI floats on
+  // top of it in two absolute layers, both pointer-events-none wrappers
+  // with pointer-events-auto inner so the scene shows through every
+  // gap: the HUD chips pinned top, the controls pinned bottom. No flex
+  // spacer, no stacked header/footer strips — nothing eats the scene.
+  // During the result beat the bottom controls hide entirely (no input
+  // is possible then anyway) so the result banner owns the bottom and
+  // the fighters stay visible around it. The demo seal lives inside
+  // the HUD chips now (ModernHud), not as a separate absolute badge.
   return (
-    <main className="mx-auto flex h-dvh w-full max-w-[430px] flex-col overflow-hidden bg-[#1A1712]">
-      <ModernHud
-        game={game}
-        onQuit={onQuit}
-        onOpenHistory={() => setHistoryOpen(true)}
-      />
-
-      {/* Arena — the painted scene fills this zone; banners overlay it.
-          Phase 5: DuelScene (Three.js) is replaced by PaintedScene; the
-          DuelScene.tsx file stays on disk, unused, for reference. */}
-      <div className="relative min-h-0 flex-1">
-        <PaintedScene
+    <main className="relative mx-auto h-dvh w-full max-w-[430px] overflow-hidden bg-[#1A1712]">
+      {/* TRACK A — fullscreen scene mount (Phase 6 revised). The hybrid
+          scene is the BACKGROUND layer: absolute inset-0, filling the
+          whole screen edge to edge, and the HUD / controls float on top
+          of it (absolute z-10 layers owned by Track B below). This mount
+          block is the only thing Track A owns here — no HUD, panels,
+          buttons or layout heights. PaintedScene.tsx stays on disk,
+          unused by the duel path, as the painterly layer's source. */}
+      <div className="absolute inset-0 z-0">
+        <HybridScene
           exchange={game.exchange}
           phase={scenePhase}
           playerLifePct={playerLifePct}
           enemyLifePct={enemyLifePct}
           onExchangeDone={game.actions.onExchangeDone}
         />
-        {game.price.demo && (
-          <div className="pointer-events-none absolute inset-x-0 top-2 z-20 flex justify-center px-4">
-            <span className="seal-stamp rounded-[2px] px-2.5 py-1 text-[12px] font-black tracking-wide">
-              Demo data — sample prices, not live
-            </span>
-          </div>
-        )}
         <ModernResultBanner game={game} />
       </div>
 
-      <ModernDuelControls game={game} />
+      {/* TRACK B — floating HUD chips, pinned top. */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 px-2 pt-2">
+        <div className="pointer-events-auto">
+          <ModernHud
+            game={game}
+            onQuit={onQuit}
+            onOpenHistory={() => setHistoryOpen(true)}
+          />
+        </div>
+      </div>
+
+      {/* TRACK B — floating controls, pinned bottom only. Hidden during
+          the result beat so the banner owns the bottom. */}
+      {game.phase !== "result" && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 px-2 pb-2">
+          <div className="pointer-events-auto">
+            <ModernDuelControls game={game} />
+          </div>
+        </div>
+      )}
 
       {historyOpen && (
         <HistorySheet
