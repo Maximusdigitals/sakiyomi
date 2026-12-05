@@ -1,12 +1,47 @@
 # Sakiyomi Perps — Deploy Checklist (GitHub Pages)
 
-**Status: DEPLOY-READY, NOT PUSHED.** Prepared 3 Dec 2026 (~17:00 WAT);
+**Status: PHASE 7 FIX BUILD IS THE ONE TO PUSH (deploy-ready, NOT
+PUSHED); PHASE 8 GATE FAILED — DO NOT PUSH build
+`hz1x6XpI9I9QTG2zHzprY`.** Prepared 3 Dec 2026 (~17:00 WAT);
 updated 3 Dec 2026 (~18:40 WAT) for the final Phase B build; **updated
 3 Dec 2026 (~21:30 WAT) for the Phase 5 painted build — this is now the
 build to push** (build id `SLSIu_A5Byz6H9G1NNHd8`, supersedes Phase B's
 `7prx_x6RE4ZFQSSdmUPr6`). **Updated 4 Dec 2026 (~19:30 WAT) for the
 Phase 7 FIX build — THIS is now the build to push** (build id
 `IqeCG7nREyjTxT2VQkfvx`, supersedes Phase 7's `nlArmzLRpwEqKa-MnOefH`).
+**Updated 5 Dec 2026 (~06:45 WAT) for PHASE 8 — GATE FAILED, DO NOT
+PUSH.** A Phase 8 export was built and verified (build id
+`hz1x6XpI9I9QTG2zHzprY`, `out/` 34 files, 2.3 MB, export checks 11/11),
+but the independent verifier found the fight teleports at every burst
+end (defender +0.77 forward and blade snapping 1.90 rad to READY at
+strike→recover) and the `stagger` beat never fires (0/200 plans). **The
+live build stays the Phase 7 FIX build (`IqeCG7nREyjTxT2VQkfvx`) until
+the Phase 8 defects are fixed and re-verified.** Do not push build
+`hz1x6XpI9I9QTG2zHzprY`.
+**Updated 5 Dec 2026 (~07:35 WAT) for PHASE 8 FIX — GATE FAILED, DO NOT
+PUSH.** The fix build was re-verified from scratch (build id
+`5rO6VzgNxAVOg4oSiHH_b`, `out/` 34 files, 2.3 MB, export checks 11/11).
+**THE NAMED GLITCH IS FIXED:** the defender no longer teleports at
+burst ends — pure-function boundaries 0.0000 (fresh seeds 1001–1300,
+2,208 pairs; suite 272/272 incl. the new both-fighters assertions),
+live residuals worst z 0.0001, player blade 0.0074, ENEMY blade 0.0058
+(instrumented live run, 6 rounds, 43 boundaries, 0 lock snaps); and
+`stagger` now fires live (round 11 of the first live pass, 37/200
+plans, 38/300 fresh seeds). **BUT THE FIGHT STILL SNAPS AT THE STRIKE
+LANDING (the exchange):** spinY jumps π (3.142 rad, whole-body 180°
+flip, caught live on win-diagonal: 2.011 → 0.000 across one rendered
+frame), stepX jumps 0.441 (sidestep variants), crouch pops 0.080–0.180
+at every exchange beat boundary in ALL variants, blockKatanaRotZ
+0.052–0.098 at defend→struggle / struggle→resolve, absorbAmt 0.502 and
+pushAmt ~1.0 sawtooth at defend→struggle — the same one-frame-snap
+class as the fixed glitch, at the most-watched moment (the hit).
+**The live build stays the Phase 7 FIX build
+(`IqeCG7nREyjTxT2VQkfvx`) until the exchange handoffs are fixed and
+re-verified.** Do not push build `5rO6VzgNxAVOg4oSiHH_b`.
+Full evidence: `verify/phase8-fix/` (scripts `live8.mjs`, `live8b.mjs`,
+`live-instr.mjs`, `live-spin.mjs`, `audit-boundary.cjs`,
+`analyze-live.cjs`, `analyze-instr.cjs`; MP4s `p8f-motion-rounds.mp4`,
+`p8f-motion-rounds2.mp4`, `p8f-spin-hunt.mp4`).
 The `sakiyomi` repo **exists and is EMPTY** — created by Maxwell 3 Dec 2026
 17:56 WAT (public, under `Maximusdigitals`, id 1482429614); re-confirmed
 empty 18:40 WAT (`list_commits` → 409 "Git Repository is empty", 0 stars /
@@ -17,6 +52,15 @@ coordinator runs. No accounts, no paid services, no Vercel.
 **Hackathon:** Solana Perps and Prediction Markets — submissions close
 **Tue 8 Dec 2026, 22:00 WAT**. Do not push changes after the deadline until
 results are out, same rule as StockSplit.
+
+**Update 5 Dec 2026 (~06:45 WAT) — PHASE 8 FIGHT CHOREOGRAPHY, INDEPENDENT VERIFICATION (deploy-prep pass). GATE: FAIL — DO NOT PUSH build `hz1x6XpI9I9QTG2zHzprY`. The Phase 7 FIX build (`IqeCG7nREyjTxT2VQkfvx`) stays live.** The build worker's rewrite (combat-variants.ts 999 → 1,737 lines, DuelScene.tsx 1,947 → 2,023 lines, skirmish suite 150 → 320 lines) was re-verified from scratch by an independent verifier (evidence in `verify/phase8/`, scripts `motion8.mjs`, `motion8b.mjs`, `motion8c.mjs`, boundary scripts in `/tmp`, export logs):
+- **FAIL 1 — Defender teleports at every burst end (strike→recover).** Pure-function boundary check over 200 seeded plans: worst |Δz| **0.770** at strike→recover, **280 boundaries** with |Δz| > 0.05 (274 strike→recover, 6 strike→clash); worst blade jump **1.90 rad** (reactor blade block pose 1.35 → READY −0.55 in one frame). Confirmed LIVE in the frame-accurate traces: enemy z −0.61 → +0.16 (Δ0.77) and player z 1.14 → 0.37 (Δ0.77) at strike→recover in 5 of 6 sampled rounds. Cause: `skirmishPose` recover gives BOTH fighters the attacker's 0.77 lunge transient (`oZ = startTransient`), and `otherKeys("recover")` restarts the defender's blade from READY instead of from the block pose he ended the strike in. The suite's "no snap" checks only ever compare the ATTACKER's blade, so this passed 179/179 while the defender snapped. This is the exact defect Phase 8 was ordered to remove ("never snap back to READY"), now present at ~1.25 burst ends per round.
+- **FAIL 2 — `stagger` beat never fires (0/200 plans).** `maaiLegalTypes` never lists `stagger` in any band (toma / issoku-itto / chika-ma), and no burst kind includes it, so the guard-broken hit reaction the spec requires never plays live. The suite's "stagger follows a strike only" check is vacuous (no stagger beats exist to violate it); only the pure stance delta (−0.25) is tested.
+- **What passed (verified live, not on trust).** Build exit 0, `tsc --noEmit` clean, duel math **112/112**, skirmish **179/179** (re-run). Wind-up:strike ratio ≥2.5× on all 15 variants (thrust 800/320 = 2.50 exactly); exchange totals **3320–4350 ms** (worker claimed 3350–4350; min is 3320, still under the 4400 cap); spin capped at PI; `guard` as a beat type 0 occurrences (renamed `kamae`); em dash 0 outside comments (431 total, all in comments); secrets 0, 0 `NEXT_PUBLIC_*`, 0 real `window.__duel` hooks; arcs untouched (sector 0.86–1.05, 0.3/0.12/0.06); no glass; pre-glass backup files byte-identical (only `package.json` differs, by the pre-existing `glisse` dep, not Phase 8); only `combat-variants.ts`, `DuelScene.tsx`, `skirmish.test.cjs`, `tsconfig.json` changed (tsconfig `"verify"` exclusion is safe).
+- **Motion sampled live (6 rounds, 390×844, SwiftShader ~3 fps).** Wind-up tame measured 0.97–1.00 with the blade still at READY (anticipation proven); staircase steps visible live (approach player z −0.16, flat, flat, −0.16, flat); exchange lunge curve charge 0.10 → strike → defend 1.01 → struggle gain +0.07–0.14 → resolve 0.00; tempo differs (patient 7.15 beats / 1403 ms mean vs explosive 9.65 / 1044 ms, all three templates seen live); maai breathes toma → issoku-itto every round (chika-ma in 17/200 plans, never reached live); OS Reduce Motion + fluid does NOT freeze (blend 1.00, fighters move, petals fall); in-app reduced damps to stillness (blend 0.00, ranges 0). Playable loop: WIN (win-diagonal, history +50, life 1000 / him 450), LOSS ×3, DRAW (no-move) all seen live on Jupiter (SOL $57.35–57.50); pause freezes the clock (code shifts `roundStartRef` forward; live timer 10s after resume); economy demo label honest ("Demo. No real money moves", mock wallet $10.00); 390px zero overflow, 0 tap targets under 44px on menu and duel.
+- **Minor (not gate-blocking, record for the fix pass).** Exchange charge→strike lunge snaps −0.10 (new in Phase 8: the charge half-step vanishes at the strike); strike→defend −0.10 (pre-existing Phase 6); struggle→resolve lunge drops by the bind gain + oscillation (up to ~0.15); skirmish clash beat is rare (12/200 plans, 0/6 live rounds); strike→clash teleports the attacker −0.77 (6/200 plans); return angular speed only ~1.26× slower than the strike (duration rule 1.5× is met: resolve 800 ms vs strike 450 ms). Phone smoothness could not be proven on this VM (SwiftShader ~3 fps dominates; Phase 8 adds only arithmetic + 4 static sandal draw calls, no new loop or per-frame allocation).
+- **Export (this pass):** `rm -rf out`, `GITHUB_PAGES=true` build exit 0, `out/` 34 files, 2.3 MB, build id **`hz1x6XpI9I9QTG2zHzprY`** (old id absent from served `index.html`); api route restored sha256-verified (`0f4ab44670c84eba69d01b38b393e1538af7501f845eb5e9689a1f6a253dcb84`, unchanged); normal server build re-run afterwards, exit 0 (server build id `tHxqwnHEjYbeFcwPDCyBs`); export verification **11/11 PASS** (menu renders, no failed local assets, `/api/price` 404 as designed, client-direct Jupiter live SOL $57.49, duel runs with live price). **Manifests regenerated from scratch, JPGs stripped** (push-files rejects JPEGs): main 54 paths, gh-pages 25 paths, NUL-delimited ending in NUL, all exist, 0 duplicates, 0 guard; full with-JPGs references saved as `sakiyomi-manifest.with-jpgs.txt` (62 paths) and `sakiyomi-gh-pages-manifest.with-jpgs.txt` (34 paths); the 8 painted JPGs + `void-pfp.jpg` are already on both branches from earlier pushes and go via web UI if ever needed (unchanged rule). **DO NOT PUSH this build until FAIL 1 + FAIL 2 are fixed and re-verified.**
+- **Fix list for the build worker.** (1) Recover: the reactor's transient must start at 0, not `startTransient` (only the attacker unwinds his lunge); `otherKeys("recover")` must start from the block pose the defender ended the strike in and return to READY over the beat. Same treatment for `otherKeys` after a clash (reactor ends locked, must not restart from READY) and for strike→clash (attacker transient must not drop 0.77 → 0 at the boundary). (2) Add `stagger` to the maai-legal sets (issoku-itto and chika-ma) so it can actually follow a strike, and add a suite assertion that at least one seeded plan contains a stagger beat (the current check is vacuous). (3) Extend the suite's boundary-continuity checks to BOTH fighters (z and katana, all legal beat pairs), and to retreat/circle/tsugi staircases. (4) Optional nits: carry the charge half-step (0.10 lunge) into the strike start instead of dropping it; ease the struggle→resolve lunge handoff by the gained amount.
 
 **Update 4 Dec 2026 (~19:30 WAT) — PHASE 7 FIX, INDEPENDENT RE-VERIFICATION (deploy-prep pass). THIS IS NOW THE BUILD TO PUSH — the Phase 7 build (`nlArmzLRpwEqKa-MnOefH`) is superseded; do not push it.** Maxwell tapped "Fix the 3, then push" (18:56 WAT). The 3 fixes + the bankruptcy-history follow-up were re-verified LIVE from scratch by an independent verifier (evidence in `verify/phase7-fix-verify/`, scripts `fix-verify.mjs`, `probe-sheet20*.mjs`, `probe-settings-economy.mjs`, `probe-economy.mjs`, `probe-buy.mjs`, plus re-runs of `loop2.mjs`, `hygiene-loop.mjs`, `motion.mjs`):
 - **Fix 1 — Follow link ≥44px: PASS.** Menu X card "Follow @voidHL" measured live **61.6×46px** (was 60.9×39.6px); loop2 re-measured 60.9×45.5px. Every menu button/link ≥44px (Settings 44×44 on 3 fresh loads, FIGHT! 362×87.6, Past rounds / Buy / Cash out 48px). One hygiene-loop run read the Settings gear as 43.9px once — re-measured 44.0 exactly on 3 fresh loads (CSS min-height 44px); treated as a subpixel artefact, not a defect.

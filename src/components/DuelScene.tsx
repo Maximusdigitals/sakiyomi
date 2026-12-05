@@ -43,6 +43,7 @@ import {
   type CombatVariant,
   type ExchangeOutcome,
   type ExchangeBeats,
+  type RoundTemplate,
   type SkirmishFighterPose,
   type SkirmishPlan,
   type SkirmishStance,
@@ -282,6 +283,9 @@ type Fighter = {
   katanaBase: THREE.Object3D;
   tailL: THREE.Mesh;
   tailR: THREE.Mesh;
+  /** Phase 8: named sandals so the step cue can lift them (okuri-ashi). */
+  footL: THREE.Mesh;
+  footR: THREE.Mesh;
   cracks: THREE.Mesh[];
   shadow: THREE.Mesh;
   flashMats: FlashMat[];
@@ -335,8 +339,12 @@ function buildSamurai(p: Palette, isPlayer: boolean): Fighter {
   );
 
   // --- Sandals (just peeking out under the robe hem) ---
-  group.add(box(0.13, 0.05, 0.26, darkMat, -0.12, 0.025, 0.04));
-  group.add(box(0.13, 0.05, 0.26, darkMat, 0.12, 0.025, 0.04));
+  // Phase 8: named children (footL / footR) so the step cue in the rAF
+  // loop can lift the lead sandal per okuri-ashi step. 4 extra draw
+  // calls total for both fighters, no new textures.
+  const footL = box(0.13, 0.05, 0.26, darkMat, -0.12, 0.025, 0.04);
+  const footR = box(0.13, 0.05, 0.26, darkMat, 0.12, 0.025, 0.04);
+  group.add(footL, footR);
 
   // --- Kimono skirt: full-length tapered robe, ankles to waist ---
   const skirt = cyl(0.24, 0.37, 1.02, 10, robeMat, 0, 0.59, 0);
@@ -518,6 +526,8 @@ function buildSamurai(p: Palette, isPlayer: boolean): Fighter {
     katanaBase,
     tailL,
     tailR,
+    footL,
+    footR,
     cracks,
     shadow,
     flashMats,
@@ -1024,6 +1034,9 @@ export default function DuelScene({
     // (see combat-variants.ts); the blend eases in at round start and
     // out through "resolving" so the exchange always starts from idle.
     let skirmishPlan: SkirmishPlan | null = null;
+    // Phase 8: the planner never repeats a template twice running - the
+    // scene remembers the last round's template and passes it in.
+    let lastTemplate: RoundTemplate | null = null;
     let skirmishClockMs = 0;
     let skirmishBeatIdx = 0;
     let skirmishBeatStartMs = 0;
@@ -1079,7 +1092,9 @@ export default function DuelScene({
       for (let i = 0; i <= idx; i++) seen.push(skirmishPlan.beats[i].type);
     };
     const planSkirmishRound = () => {
-      skirmishPlan = planSkirmish(ROUND_MS, LOCK_AT_MS);
+      skirmishPlan = planSkirmish(ROUND_MS, LOCK_AT_MS, Math.random, lastTemplate ?? undefined);
+      lastTemplate = skirmishPlan.template;
+      dbg.skirmishTemplate = skirmishPlan.template;
       skirmishClockMs = 0;
       skirmishBeatIdx = 0;
       skirmishBeatStartMs = 0;
@@ -1090,6 +1105,7 @@ export default function DuelScene({
         type: b.type,
         durationMs: b.durationMs,
         actor: b.actor,
+        maai: b.maai,
       }));
       (dbg.skirmishBeatsSeen as string[]).length = 0;
       (dbg.skirmishBeatsSeen as string[]).push(skirmishPlan.beats[0].type);
@@ -1151,7 +1167,8 @@ export default function DuelScene({
       skirmishTms: 0,
       skirmishBlend: 0,
       skirmishEsc: 0,
-      skirmishPlan: [] as { type: string; durationMs: number; actor: string }[],
+      skirmishPlan: [] as { type: string; durationMs: number; actor: string; maai: string }[],
+      skirmishTemplate: "",
       skirmishBeatsSeen: [] as string[],
       playerZ: 0,
       enemyZ: 0,
@@ -1187,6 +1204,11 @@ export default function DuelScene({
         esc: number;
         flash: number;
         petalY0: number;
+        // Phase 8: step proof - the verifier reads stepIndex / tameAmt /
+        // maai from the trace instead of guessing from screenshots.
+        stepIndex: number;
+        tameAmt: number;
+        maai: string;
       }[],
       project: (x, y, z) => {
         const w = mount.clientWidth;
@@ -1336,6 +1358,9 @@ export default function DuelScene({
         f.group.rotation.y = f.baseRotY;
         f.shadow.position.x = f.group.position.x;
         f.shadow.position.z = f.group.position.z;
+        // Phase 8: the fumikomi stamp squashes the shadow (scale > 1);
+        // reset it every frame so the squash is a timed curve, not state.
+        f.shadow.scale.setScalar(1);
       }
 
       // ---------- SKIRMISH CLOCK (PHASE 7) ----------
@@ -1499,6 +1524,8 @@ export default function DuelScene({
             f.group.position.x =
               f.baseX + (f === player ? pose.stepX : -pose.stepX) * 0.5;
             f.group.position.y -= pose.crouch * 0.4;
+            // Phase 8: the bind leans both fighters in (tsuba-zeriai).
+            f.torso.rotation.x += -f.backSign * pose.leanX;
             f.katanaPivot.rotation.x = kx;
             // Both blades angle INWARD so the tips meet at the centre
             // point: the same local sign reads mirrored on screen because
@@ -1525,11 +1552,19 @@ export default function DuelScene({
           const victim = v.outcome === "win" ? enemy : player;
           const lungeDist = v.arc === "thrust" ? 1.7 : 1.5; // PHASE 6: BIG lunge
           attacker.group.position.z =
-            attacker.baseZ + attacker.dirZ * pose.lunge * lungeDist - attacker.dirZ * pose.stepBack;
+            attacker.baseZ + attacker.dirZ * pose.lunge * lungeDist - attacker.dirZ * pose.stepBack
+            // Phase 8: the defender's push-back gives the attacker ground.
+            - attacker.dirZ * pose.pushAmt * 0.05;
           attacker.group.position.x += pose.stepX;
           attacker.group.position.y -= pose.crouch * 0.5;
+          // Phase 8: the fumikomi stamp lands with the blade (ki-ken-
+          // tai-ichi): group dips 0.04 and the shadow squashes 1.12x.
+          attacker.group.position.y -= pose.stamp * 0.04;
+          attacker.shadow.scale.setScalar(1 + pose.stamp * 0.12);
           attacker.group.rotation.y = attacker.baseRotY + pose.spinY;
           attacker.torso.rotation.y = pose.torsoTwist;
+          // Phase 8: the bind leans the attacker in toward the opponent.
+          attacker.torso.rotation.x += -attacker.backSign * pose.leanX;
           attacker.katanaPivot.rotation.x = pose.katanaRotX;
           attacker.katanaPivot.rotation.z = pose.katanaRotZ;
 
@@ -1539,9 +1574,19 @@ export default function DuelScene({
           victim.katanaPivot.rotation.x = pose.blockKatanaRotX;
           victim.katanaPivot.rotation.z = pose.blockKatanaRotZ;
           victim.torso.rotation.y = -pose.torsoTwist * 0.6;
+          // Phase 8: absorb (lean back as the block gives), then push
+          // back; the bind leans the defender in like the attacker.
+          victim.torso.rotation.x +=
+            victim.backSign * pose.absorbAmt * 0.12 - victim.backSign * pose.leanX;
           const brace = 0.12 * pose.blockAmt;
           victim.group.position.z =
-            victim.baseZ - victim.dirZ * victim.knock.x - victim.dirZ * brace;
+            victim.baseZ - victim.dirZ * victim.knock.x - victim.dirZ * brace
+            // Phase 8: absorb pushes the defender back 0.12-0.20, the
+            // push-back drives him forward 0.08, and the hit forces a
+            // stagger step back 0.25-0.35 (resolve break).
+            - victim.dirZ * pose.absorbAmt * 0.16
+            + victim.dirZ * pose.pushAmt * 0.08
+            - victim.dirZ * pose.staggerStep * 0.3;
           victim.group.position.x = victim.baseX;
 
           // struggle sparks: blades locked — burst once at the bind.
@@ -1601,7 +1646,9 @@ export default function DuelScene({
           if (!current.hitDone && current.tMs >= b.hitMs) {
             current.hitDone = true;
             victim.knock = { x: crit ? 0.7 : 0.55, v: 0 };
-            victim.flinch = crit ? 0.38 : 0.3;
+            // Phase 8: a critical hit flinches harder (0.45, was 0.38);
+            // the forced stagger step in the resolve break does the rest.
+            victim.flinch = crit ? 0.45 : 0.38;
             victim.flash = 1;
             if (crit || v.camera === "shake") shake = Math.max(shake, crit ? 0.09 : 0.05);
             impactPoint.set(victim.group.position.x, 1.35, victim.group.position.z + victim.dirZ * 0.2);
@@ -1672,6 +1719,17 @@ export default function DuelScene({
         );
         liveSkirmishBeat = beat.type;
         liveSkirmishBeatT = beatT;
+        // Phase 8: the pose is keyframed across the plan, so the scene
+        // passes the previous and next beat types — the pose at p=1 of
+        // this beat is the pose at p=0 of the next, and the blade never
+        // snaps back to READY between beats.
+        // Phase 8 fix: the previous beat is passed as the whole object,
+        // not just its type, so each fighter starts from his OWN end
+        // pose in it (the reactor's block, the attacker's lunge). Passing
+        // only the type was the glitch: the defender was restarted from
+        // READY and handed the attacker's transient at every burst end.
+        const nextBeat = skirmishPlan.beats[skirmishBeatIdx + 1];
+        const prevBeat = skirmishBeatIdx > 0 ? skirmishPlan.beats[skirmishBeatIdx - 1] : null;
         const pose = skirmishPose(
           beat,
           beatT,
@@ -1680,25 +1738,42 @@ export default function DuelScene({
           toP,
           fromE,
           toE,
+          nextBeat ? nextBeat.type : null,
+          prevBeat,
         );
         liveSkirmishFlash = pose.clashFlash;
         const applyFighter = (f: Fighter, sp: SkirmishFighterPose) => {
           f.group.position.x += sp.x * skirmishBlend;
           f.group.position.z += f.dirZ * sp.z * skirmishBlend;
-          f.group.position.y -= sp.crouch * 0.5 * skirmishBlend;
+          // Phase 8: the bind pushes both fighters (tsuba-zeriai).
+          f.group.position.z += f.dirZ * sp.pushAmt * 0.05 * skirmishBlend;
+          // Phase 8: crouch + step bob + fumikomi stamp, all as timed
+          // curves on top of the idle base (no new spring, no new loop).
+          f.group.position.y -= (sp.crouch * 0.5 + sp.bobY + sp.stamp * 0.04) * skirmishBlend;
+          if (sp.stamp > 0) f.shadow.scale.setScalar(1 + sp.stamp * 0.12);
           f.group.rotation.y = f.baseRotY + sp.rotY * skirmishBlend;
+          // Phase 8: the step weight shift ADDS to the idle sway instead
+          // of overwriting it, and the lean (seme / bind / stagger)
+          // adds to the idle injury lean.
+          f.group.rotation.z += sp.roll * skirmishBlend;
+          f.torso.rotation.x += f.backSign * sp.leanX * skirmishBlend;
           f.torso.rotation.y = sp.torsoTwist * skirmishBlend;
-          // Blend from the idle katana pose idleFighter just wrote.
-          f.katanaPivot.rotation.x = lerp(
-            f.katanaPivot.rotation.x,
-            sp.katanaRotX,
-            skirmishBlend,
-          );
-          f.katanaPivot.rotation.z = lerp(
-            f.katanaPivot.rotation.z,
-            sp.katanaRotZ,
-            skirmishBlend,
-          );
+          // Phase 8: idle and fight motion COMPOSE instead of overwrite.
+          // The katana is the pose value plus a damped share of the idle
+          // sway that was just written, so breathing still reads under
+          // the fight instead of being discarded at blend 1.
+          const idleKatX = f.katanaPivot.rotation.x;
+          const idleKatZ = f.katanaPivot.rotation.z;
+          f.katanaPivot.rotation.x =
+            lerp(idleKatX, sp.katanaRotX, skirmishBlend) + (idleKatX + 0.5) * 0.4 * skirmishBlend;
+          f.katanaPivot.rotation.z =
+            lerp(idleKatZ, sp.katanaRotZ, skirmishBlend) + (idleKatZ + 0.55) * 0.4 * skirmishBlend;
+          // Phase 8: the sandal cue - the lead sandal lifts and tilts
+          // during its step, the trailing sandal half as much.
+          f.footL.position.y = 0.025 + sp.footLiftL * 0.03 * skirmishBlend;
+          f.footL.rotation.x = -sp.footLiftL * 0.2 * skirmishBlend;
+          f.footR.position.y = 0.025 + sp.footLiftR * 0.03 * skirmishBlend;
+          f.footR.rotation.x = -sp.footLiftR * 0.2 * skirmishBlend;
           f.shadow.position.x = f.group.position.x;
           f.shadow.position.z = f.group.position.z;
         };
@@ -1749,6 +1824,9 @@ export default function DuelScene({
           esc: number;
           flash: number;
           petalY0: number;
+          stepIndex: number;
+          tameAmt: number;
+          maai: string;
         }[];
         sTrace.push({
           t,
@@ -1764,6 +1842,9 @@ export default function DuelScene({
           esc: skirmishEsc,
           flash: liveSkirmishFlash,
           petalY0: petals[0] ? petals[0].mesh.position.y : 0,
+          stepIndex: pose.player.stepIndex,
+          tameAmt: pose.player.tameAmt,
+          maai: beat.maai,
         });
         if (sTrace.length > 1500) sTrace.shift();
       }
