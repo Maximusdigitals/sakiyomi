@@ -85,9 +85,12 @@ export const MOVE_HOW_TO: Record<Move, string> = {
 
 /** Damage, in plain words (SPEC §2.3). */
 export const DAMAGE_LINE =
-  "Right call: he loses your stake. Wrong call: you lose your stake.";
-export const DRAW_LINE =
-  "If the price ends flat, or you pick nothing, it's a draw. No damage either way.";
+  "Right call and you hit him. Wrong call and he hits you.";
+
+/** How-to playthrough lines (Maxwell, 2026-12-05). */
+export const STAKE_LINE = "Pick your stake, then fight.";
+export const ROUND_LINE = "A new round every 10 seconds.";
+export const WIN_LINE = "Drain his life to win the duel.";
 
 const HINT_MS = 1800;
 

@@ -1,5 +1,27 @@
 # Sakiyomi Perps — Deploy Checklist (GitHub Pages)
 
+**PUSHED LIVE 5 Dec 2026 (~12:40 WAT) per Maxwell's "Fix the 2 small
+ones, then push" call (12:19 WAT).** Duel redesign build
+`5VVZ0tiIjTo62tORecOp2` is now live at
+https://maximusdigitals.github.io/sakiyomi/ — main
+`8c471b88aa8774bd64f3595ead48438dcc8095b2` (54 text paths, JPGs
+stripped at push time), gh-pages
+`c6f5828582bda615d4947dd27c908f42b92ebe56` (25 text paths, JPGs
+stripped at push time) — sync record now 10 entries. The 2 fixes:
+(1) MoveButtons.tsx header comment corrected (140px / 84px taller,
+was stale 168px / 112px); (2) PICKED chip top -9px → -6px, clearance
+now 3.3px PICKED / 3.2px LOCKED (was 0.3px), measured live + seen in
+stills. Re-verified from scratch before pushing: build exit 0, tsc
+clean, duel 112/112, skirmish 272/272, export 11/11, motion fluid /
+OS Reduce + fluid still moves / in-app reduced frozen, 16 playable
+rounds life math exact, stake-100 end to end, menu unchanged. JPGs
+9/9 byte-identical on both branches before the push (zero uploads).
+Evidence: `verify/duel-redesign-fix/` (fix-probe, fix-probe2,
+fix-probe3, fix-motion, fix-video, v-motion-round.mp4).
+**The exchange snaps (spinY π, stepX 0.441, crouch, blockKatanaRotZ,
+absorbAmt/pushAmt sawtooth) are STILL in this live build as known
+bugs** — open for a later fix round, not fixed here.
+
 **Status: PHASE 7 FIX BUILD IS THE ONE TO PUSH (deploy-ready, NOT
 PUSHED); PHASE 8 GATE FAILED — DO NOT PUSH build
 `hz1x6XpI9I9QTG2zHzprY`.** Prepared 3 Dec 2026 (~17:00 WAT);

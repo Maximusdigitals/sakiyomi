@@ -40,7 +40,7 @@ import { ClockIcon, CoinsIcon, HistoryIcon, PauseIcon, PlayIcon, StrikeHighIcon,
 import ModernButton from "./ModernButton";
 import ModernEconomy from "./ModernEconomy";
 import SettingsSheet, { GearIcon } from "./SettingsSheet";
-import { DAMAGE_LINE, DRAW_LINE } from "./MoveButtons";
+import { DAMAGE_LINE, ROUND_LINE, STAKE_LINE, WIN_LINE } from "./MoveButtons";
 import { PriceTicker } from "../hud";
 import TugOfWarBar from "./TugOfWarBar";
 
@@ -363,14 +363,11 @@ export default function ModernMenu({ game, onPlay, onOpenHistory, pfpSrc = "void
                 lineHeight: 1.35,
               }}
             >
-              <p>One round lasts 10 seconds. Pick before the last 2 seconds. Then your move is locked in.</p>
-              <p>
-                <span style={{ fontWeight: 800 }}>Your life IS your points.</span>{" "}
-                {DAMAGE_LINE} Drain his life to zero and you win the duel. +100 life, fresh opponent.
-              </p>
-              <p>{DRAW_LINE}</p>
-              <p>Stake 10, 50 or 100. Never more than your life.</p>
-              <p>Lose all your life and you start again at 1,000. You are never stuck, and you never pay.</p>
+              <p>{STAKE_LINE}</p>
+              <p>{ROUND_LINE}</p>
+              <p>Watch your samurai fight it out.</p>
+              <p>{DAMAGE_LINE}</p>
+              <p>{WIN_LINE}</p>
             </div>
           </div>
         </section>
