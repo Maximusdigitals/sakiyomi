@@ -2,21 +2,26 @@
 
 /**
  * Sakiyomi Perps — floating duel controls (Phase 6 Revised, Track B;
- * Phase 7 slim).
+ * Phase 7 slim; DUEL REDESIGN 5 Dec 2026 — full duel mockup).
  *
- * The bottom layer is a stack of SEPARATE floating chips over the
+ * The bottom layer is a stack of SEPARATE floating pieces over the
  * fullscreen scene — never a solid footer strip, never a panel that eats
- * the fight:
- *   - move tablets: Long / Short — slim oval floating tablets
- *     (MoveButtons), with the small stake button beside them. Tapping
- *     it opens the stake sheet (10 / 50 / 100).
- *   - price chip: the in-round price line + ticker (price + source +
- *     freshness) in one frosted paper surface — moved DOWN below the
- *     move row so the chart sits clear of the fighters.
- *   - attribution pill: tiny dark pill, "Data by Jupiter · 10-second
- *     rounds · No real money" (or the demo line on demo feed)
+ * the fight, in the mockup's order:
+ *   - price strip: the slim price card (PriceStrip) — "SOL $X ·
+ *     Jupiter · just now" + "Start $Y" with the live ink sparkline
+ *     of the round's real ticks beneath it. The old bulky price card
+ *     + full chart are GONE from the duel screen; the sparkline IS
+ *     the in-round chart now.
+ *   - move tablets: Long / Short — tall oval kanji tablets
+ *     (MoveButtons), with the round STAKE circle between them.
+ *     Tapping it opens the stake sheet (10 / 50 / 100).
+ *   - footer line: small muted text, "Data by Jupiter · 10-second
+ *     rounds · No real money" (or the demo line on demo feed) — a
+ *     plain line, no dark pill any more. Muted ink, not the mockup's
+ *     paper-white: our arena floor is light sand at the bottom, so
+ *     the mockup's light text would not read here.
  *
- * 6px gaps between the chips so the scene shows through. Nothing here
+ * 10px gaps between the pieces so the scene shows through. Nothing here
  * owns layout heights — page.tsx positions this stack absolutely at
  * the bottom of the screen and hides it during the result beat, when
  * the result banner takes the bottom instead.
@@ -29,7 +34,7 @@
 import { useState } from "react";
 import type { DuelGame } from "../../lib/duel";
 import { color } from "../../lib/design-tokens";
-import { ModernPriceBlock, attributionLabel } from "./PriceLine";
+import { PriceStrip, attributionLabel } from "./PriceLine";
 import MoveButtons from "./MoveButtons";
 import { StakeButton, StakePickerForGame } from "./StakeChips";
 
@@ -41,11 +46,13 @@ export default function ModernDuelControls({ game }: { game: DuelGame }) {
       style={{
         display: "flex",
         flexDirection: "column",
-        gap: 6,
+        gap: 10,
       }}
     >
-      {/* Move tablets — slim, floating, bottom only — with the small
-          stake button beside them. */}
+      {/* Price strip — the round's live line + sparkline, floating. */}
+      <PriceStrip game={game} />
+
+      {/* Move tablets — tall ovals, with the stake circle between them. */}
       <MoveButtons
         game={game}
         sideAction={
@@ -56,31 +63,17 @@ export default function ModernDuelControls({ game }: { game: DuelGame }) {
         }
       />
 
-      {/* Price chip — the round's live line + ticker, floating. Below
-          the move row now, so the chart sits clear of the fighters. */}
-      <div
-        className="sk-surface"
-        style={{ padding: "8px 10px 6px", borderRadius: 20 }}
-      >
-        <ModernPriceBlock game={game} />
-      </div>
-
-      {/* Attribution — tiny dark pill, readable over the scene. */}
+      {/* Footer — small muted line, no pill. */}
       <p
         style={{
           alignSelf: "center",
           margin: 0,
-          padding: "4px 12px",
-          borderRadius: 999,
-          background: "rgba(26, 23, 18, 0.72)",
-          WebkitBackdropFilter: "blur(12px) saturate(160%)",
-          backdropFilter: "blur(12px) saturate(160%)",
           fontSize: 10,
           fontWeight: 700,
-          letterSpacing: "0.08em",
+          letterSpacing: "0.06em",
           lineHeight: 1.4,
           whiteSpace: "nowrap",
-          color: color.paperSoft,
+          color: color.inkSecondary,
         }}
       >
         {game.price.demo
@@ -89,7 +82,7 @@ export default function ModernDuelControls({ game }: { game: DuelGame }) {
         {" · "}10-second rounds · No real money
       </p>
 
-      {/* Stake sheet — tap the small stake button to open it. */}
+      {/* Stake sheet — tap the stake circle to open it. */}
       <StakePickerForGame
         game={game}
         open={stakeOpen}

@@ -38,6 +38,17 @@ class as the fixed glitch, at the most-watched moment (the hit).
 **The live build stays the Phase 7 FIX build
 (`IqeCG7nREyjTxT2VQkfvx`) until the exchange handoffs are fixed and
 re-verified.** Do not push build `5rO6VzgNxAVOg4oSiHH_b`.
+**PUSHED LIVE 5 Dec 2026 (~07:52 WAT) per Maxwell's explicit push-as-is
+call (07:49 WAT), overriding the DO NOT PUSH line above.** Build
+`5rO6VzgNxAVOg4oSiHH_b` is now live at
+https://maximusdigitals.github.io/sakiyomi/ — main
+`43e74e37bbd45ee0480cb5fca41b6d116177ab83`, gh-pages
+`6423fe4c4def590333d741e48908b842a97535b2` (sync record now 8 entries).
+Curl verification after redeploy: entry/favicon/pfp/chunk/block 200,
+guard 404, /api/price 404, live HTML = new build id, old id absent.
+**The exchange snaps (spinY π, stepX 0.441, crouch, blockKatanaRotZ,
+absorbAmt/pushAmt sawtooth) are IN this live build as known bugs** —
+open for a later fix round, not fixed here.
 Full evidence: `verify/phase8-fix/` (scripts `live8.mjs`, `live8b.mjs`,
 `live-instr.mjs`, `live-spin.mjs`, `audit-boundary.cjs`,
 `analyze-live.cjs`, `analyze-instr.cjs`; MP4s `p8f-motion-rounds.mp4`,

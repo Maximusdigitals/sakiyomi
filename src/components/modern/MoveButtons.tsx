@@ -2,13 +2,23 @@
 
 /**
  * Sakiyomi Perps — modern move buttons (Phase 4, Wave 2; Phase 6 Revised;
- * Phase 7 slim).
+ * Phase 7 slim; BUTTONS-ONLY oval tablets 5 Dec 2026).
  *
- * The TWO move tablets: Long / Short. Slim now: one row with the kanji
- * and the plain-word name side by side, the round-start price as the
- * line to beat under it, and the PICKED / LOCKED seal — 56px tall, so
- * the scene shows through. The "SOL goes up / down" hint line is gone
- * from the tablet; the name plus the price line says it.
+ * The TWO move tablets: Long / Short. Tall OVAL tablets from the
+ * approved duel mockup (ui-direction-mockup/duel.png + style.css),
+ * stepped down to 140px tall for fit (mockup: 168px — at 168px the
+ * player's lower robe, Ronin's feet and the ring arc hid behind the
+ * price strip; see verify/duel-redesign/MEASUREMENTS.md): paper oval
+ * (46% 54% 52% 48% / 58% 52% 48% 42%), big vertical kanji (36px,
+ * Noto Serif CJK JP) leading, plain-word name under it, the
+ * round-start price as the line to beat under that.
+ * No move icon — the kanji leads. The unpicked tablet is ink on
+ * paper, no red. The picked tablet carries the ONE red on the duel
+ * screen: a small vermillion PICKED / LOCKED chip overlapping its
+ * top edge, plus a vermillion brush underline under the kanji. Both
+ * are ALWAYS rendered (invisible when unselected) so picking never
+ * grows the footer and the arena never jumps mid-round (phase-3
+ * microfix, kept).
  *
  * ── THE TWO-MOVE CONTRACT (binding, Phase 6 Revised 4 Dec 2026) ─────
  * Moves are 'long' | 'short' only. Long = you think SOL goes up;
@@ -22,13 +32,20 @@
  * from `game` (startPrice), never from a constant here.
  * `MoveButton` is exported for direct use (e.g. previews).
  *
- * `sideAction` renders a third cell in the row — the small stake
- * button sits beside Long / Short (Phase 7). Locked taps shake gently
+ * `sideAction` renders the middle cell of the row — the round STAKE
+ * circle sits BETWEEN Long and Short (duel mockup). It is wrapped in a
+ * centring div so the taller ovals never stretch it: the stake circle
+ * stays exactly 58px round, as it is. Locked taps shake gently
  * and show a plain-words hint, exactly like the phase-3 controls — the
- * hook ignores picks outside "open", the UI says why. The PICKED /
- * LOCKED seal is ALWAYS rendered (invisible when unselected) so
- * picking never grows the footer and the arena never jumps mid-round
- * (phase-3 microfix, kept).
+ * hook ignores picks outside "open", the UI says why.
+ *
+ * Fit note (measured live 5 Dec 2026, 390x844): the ovals are 84px
+ * taller than the old 56px tablets, so the bottom stack top rises
+ * the same amount and the visible scene band shrinks. OVAL_HEIGHT
+ * is the one knob: step it down (keeping the 36px kanji while the
+ * content still fits) if the fighters read worse than the live
+ * build. See verify/duel-redesign/MEASUREMENTS.md for the
+ * measurement note.
  */
 
 import { useRef, useState, type ReactNode } from "react";
@@ -38,7 +55,11 @@ import type { Move } from "../../lib/points";
 import { formatPrice } from "../../lib/price";
 import { color } from "../../lib/design-tokens";
 import { motionConfigProps, pressProps } from "../../lib/motion";
-import { MOVE_ICONS } from "./icons";
+
+/** Oval height (mockup: 168px). The one fit knob — see the header note. */
+export const OVAL_HEIGHT = 140;
+/** Kanji size (mockup: 36px). Keep while the content fits the oval. */
+export const OVAL_KANJI_SIZE = 36;
 
 /** Plain-word move names — the contract Track B mounts (SPEC §2.2). */
 export const MOVE_NAMES: Record<Move, string> = {
@@ -70,6 +91,10 @@ export const DRAW_LINE =
 
 const HINT_MS = 1800;
 
+/** Kanji font stack — the mockup's, already used by the app
+ *  (modern.css .painted-kanji). No webfont download. */
+const KANJI_FONT = '"Noto Serif CJK JP", "Noto Serif", serif';
+
 function useHint() {
   const [hint, setHint] = useState<string | null>(null);
   const timer = useRef<number | null>(null);
@@ -81,42 +106,82 @@ function useHint() {
   return { hint, showHint };
 }
 
-const moveButtonStyle = (
-  selected: boolean,
-): React.CSSProperties => ({
+/** The oval tablet itself — mockup values, copied not improvised. */
+const moveButtonStyle: React.CSSProperties = {
+  position: "relative",
   display: "flex",
   flexDirection: "column",
   alignItems: "center",
   justifyContent: "center",
-  minHeight: 56,
-  padding: "4px 6px 3px",
-  borderRadius: 18,
-  border: `1px solid ${selected ? "transparent" : color.hairline}`,
-  background: selected ? "#FDF8EC" : color.paperSoft,
-  boxShadow: selected
-    ? "0 0 0 1px rgba(199, 62, 44, 0.35), 0 8px 24px rgba(199, 62, 44, 0.18)"
-    : "0 2px 6px rgba(26, 23, 18, 0.08), 0 12px 32px rgba(26, 23, 18, 0.16)",
+  gap: 2,
+  height: OVAL_HEIGHT,
+  padding: "6px 6px",
+  borderRadius: "46% 54% 52% 48% / 58% 52% 48% 42%",
+  border: "1px solid rgba(26, 23, 18, 0.16)",
+  background: "rgba(247, 241, 227, 0.9)",
+  boxShadow: "0 6px 20px rgba(20, 16, 12, 0.28)",
   color: color.ink,
   cursor: "pointer",
   WebkitTapHighlightColor: "transparent",
   touchAction: "manipulation",
   userSelect: "none",
-});
+};
 
-function PickedSeal({ selected, locked }: { selected: boolean; locked: boolean }) {
+/**
+ * PICKED / LOCKED chip — the ONE red on the duel screen. Absolute,
+ * overlapping the oval's top edge (top -6px, over open scene) —
+ * the chip sticks up 6px into the ~10px gap under the price strip,
+ * so it clears the strip by ~2-4px even at its rotated corner
+ * (measured live; was -9px, 0.3px clearance). ALWAYS rendered
+ * (invisible when unselected) so picking never grows the footer.
+ */
+function PickedChip({ selected, locked }: { selected: boolean; locked: boolean }) {
   return (
     <span
-      className="sk-seal"
+      aria-hidden={!selected}
       style={{
-        marginTop: 2,
-        padding: "1px 7px",
-        fontSize: 9,
+        position: "absolute",
+        top: -6,
+        left: "50%",
+        transform: "translateX(-50%) rotate(-3deg)",
+        background: "#c73e2c",
+        color: "#f7f1e3",
+        fontSize: 10,
+        fontWeight: 800,
         letterSpacing: "0.12em",
+        lineHeight: 1.2,
+        padding: "4px 9px",
+        borderRadius: 3,
+        boxShadow: "0 2px 6px rgba(20, 16, 12, 0.35)",
         visibility: selected ? "visible" : "hidden",
+        whiteSpace: "nowrap",
       }}
     >
       {locked ? "LOCKED" : "PICKED"}
     </span>
+  );
+}
+
+/** Vermillion brush underline under the picked kanji (mockup SVG).
+ *  Always rendered, invisible when unselected, so the tablet's
+ *  content never shifts on pick. */
+function BrushUnder({ selected }: { selected: boolean }) {
+  return (
+    <svg
+      width="52"
+      height="7"
+      viewBox="0 0 52 7"
+      aria-hidden="true"
+      style={{ marginTop: 3, visibility: selected ? "visible" : "hidden" }}
+    >
+      <path
+        d="M2 4 C 14 1.5, 28 6, 50 3.5"
+        stroke="#c73e2c"
+        strokeWidth="3"
+        fill="none"
+        strokeLinecap="round"
+      />
+    </svg>
   );
 }
 
@@ -136,39 +201,47 @@ export function MoveButton({
   bottomLine?: string;
   onPick: (move: Move) => void;
 }) {
-  const Icon = MOVE_ICONS[move];
   return (
     <motion.button
       type="button"
       onClick={() => onPick(move)}
       aria-pressed={selected}
       {...pressProps}
-      style={moveButtonStyle(selected)}
+      style={moveButtonStyle}
     >
+      <PickedChip selected={selected} locked={locked} />
       <span
         style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 4,
-          fontSize: 14,
-          fontWeight: 800,
-          lineHeight: 1,
-          color: selected ? color.vermillion : color.ink,
+          fontFamily: KANJI_FONT,
+          fontWeight: 700,
+          fontSize: OVAL_KANJI_SIZE,
+          lineHeight: 1.05,
+          writingMode: "vertical-rl",
+          color: color.ink,
         }}
       >
-        <Icon size={14} />
         {MOVE_KANJI[move]}
-        <span style={{ fontSize: 13 }}>{MOVE_NAMES[move]}</span>
-        {locked && selected ? " · 封" : ""}
+      </span>
+      <BrushUnder selected={selected} />
+      <span
+        style={{
+          marginTop: 4,
+          fontSize: 13,
+          fontWeight: 800,
+          lineHeight: 1.15,
+          color: color.ink,
+        }}
+      >
+        {MOVE_NAMES[move]}
       </span>
       <span
         className="sk-num"
         style={{
-          marginTop: 2,
           textAlign: "center",
-          fontSize: 10,
-          fontWeight: 700,
+          fontSize: 11,
+          fontWeight: 600,
           lineHeight: 1.15,
+          color: color.inkSecondary,
         }}
       >
         {topLine}
@@ -179,7 +252,6 @@ export function MoveButton({
           </>
         ) : null}
       </span>
-      <PickedSeal selected={selected} locked={locked} />
     </motion.button>
   );
 }
@@ -190,8 +262,9 @@ export function MoveButton({
  * round-start price from `game`, never a constant here: Long wins above
  * it, Short wins below it, exactly flat is a draw.
  *
- * `sideAction` (e.g. the small stake button) renders as a narrow third
- * cell in the same row, stretched to the tablets' height.
+ * `sideAction` (the round stake circle) renders as the middle cell
+ * in the same row, vertically centred against the tall ovals so
+ * it keeps its own size (it must never stretch to the oval height).
  */
 export default function MoveButtons({
   game,
@@ -226,8 +299,9 @@ export default function MoveButtons({
           className={shakeMoves > 0 ? "sk-shake" : undefined}
           style={{
             display: "grid",
-            gridTemplateColumns: sideAction ? "1fr 1fr auto" : "1fr 1fr",
-            gap: 8,
+            gridTemplateColumns: sideAction ? "1fr auto 1fr" : "1fr 1fr",
+            gap: 10,
+            alignItems: "center",
           }}
         >
           <MoveButton
@@ -237,6 +311,11 @@ export default function MoveButtons({
             topLine={longLabel}
             onPick={tapMove}
           />
+          {sideAction ? (
+            <div style={{ display: "flex", alignSelf: "center" }}>
+              {sideAction}
+            </div>
+          ) : null}
           <MoveButton
             move="short"
             selected={game.choice === "short"}
@@ -244,7 +323,6 @@ export default function MoveButtons({
             topLine={shortLabel}
             onPick={tapMove}
           />
-          {sideAction}
         </div>
         {/* Fixed-height hint slot: the hint never pushes the footer down. */}
         <p

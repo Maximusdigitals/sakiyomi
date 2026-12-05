@@ -3,10 +3,11 @@
 /**
  * Sakiyomi Perps — stake picker (Phase 4, Wave 2; Phase 7 pop-up).
  *
- * The stake chip row stuck at the bottom is gone. In its place a SMALL
- * stake button sits beside the Long / Short tablets; tapping it opens a
- * bottom sheet with the stake options (10 / 50 / 100). Picking one
- * closes the sheet, sets the stake, and shows it on the button.
+ * The stake chip row stuck at the bottom is gone. In its place a
+ * round STAKE circle (58px, mockup .stake-btn) sits between the Long /
+ * Short ovals; tapping it opens a bottom sheet with the stake options
+ * (10 / 50 / 100). Picking one closes the sheet, sets the stake, and
+ * shows it on the circle.
  *
  * The rule is unchanged from phase 3: a stake can never be bigger than
  * your life (stakeAllowed in points.ts). An option bigger than your
@@ -33,7 +34,10 @@ import ModernSheet from "./ModernSheet";
 
 const HINT_MS = 1800;
 
-/** The small stake button beside Long / Short. Shows the current stake. */
+/** The stake CIRCLE between the Long / Short ovals (duel mockup
+ *  .stake-btn, 5 Dec 2026 redesign). 58px round, ink ring, STAKE
+ *  over the number. Shows the current stake. Tap opens the same
+ *  10 / 50 / 100 sheet — the sheet and all stake logic are untouched. */
 export function StakeButton({
   stake,
   onOpen,
@@ -53,14 +57,15 @@ export function StakeButton({
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        alignSelf: "stretch",
-        minHeight: 56,
-        minWidth: 60,
-        padding: "4px 8px",
-        borderRadius: 18,
-        border: `1px solid ${color.hairline}`,
-        background: color.paperSoft,
-        boxShadow: "0 2px 6px rgba(26, 23, 18, 0.08), 0 12px 32px rgba(26, 23, 18, 0.16)",
+        alignSelf: "center",
+        flexShrink: 0,
+        width: 58,
+        height: 58,
+        padding: 0,
+        borderRadius: 999,
+        border: "1.5px solid #1A1712",
+        background: "rgba(247, 241, 227, 0.9)",
+        boxShadow: "0 4px 14px rgba(20, 16, 12, 0.25)",
         color: color.ink,
         cursor: "pointer",
         WebkitTapHighlightColor: "transparent",
@@ -70,11 +75,11 @@ export function StakeButton({
     >
       <span
         style={{
-          fontSize: 8,
+          fontSize: 9,
           fontWeight: 800,
-          letterSpacing: "0.14em",
+          letterSpacing: "0.1em",
           lineHeight: 1,
-          color: color.inkSecondary,
+          color: color.ink,
         }}
       >
         STAKE
@@ -82,16 +87,12 @@ export function StakeButton({
       <span
         className="sk-num"
         style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 4,
-          marginTop: 3,
-          fontSize: 16,
+          marginTop: 1,
+          fontSize: 17,
           fontWeight: 800,
-          lineHeight: 1,
+          lineHeight: 1.1,
         }}
       >
-        <CoinsIcon size={14} />
         {stake}
       </span>
     </motion.button>
